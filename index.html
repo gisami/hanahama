@@ -711,7 +711,8 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 .gate{position:fixed; inset:0; z-index:100; background:var(--paper); overflow-y:auto; display:flex; justify-content:center; padding:28px 16px}
 .gate[hidden]{display:none}
 .gate-in{width:min(460px,100%); margin:auto 0}
-.gate h1{font-family:var(--font-round); font-weight:900; font-size:24px; margin:0 0 4px; text-align:center}
+.gate h1{font-family:var(--font-round); font-weight:900; font-size:24px; margin:0 0 20px; text-align:center}
+#pinModal{z-index:110}
 .gate .gate-sub{font-size:13px; color:var(--ink-2); text-align:center; margin:0 0 20px}
 .gate-note{background:var(--accent-soft); color:var(--ink); border-radius:12px; padding:10px 14px; font-size:13px; line-height:1.7; margin:0 0 16px}
 .gate-btn{display:block; width:100%; text-align:left; border:2px solid var(--line-2); background:var(--card); color:var(--ink); border-radius:18px; padding:16px 18px; margin:0 0 12px; cursor:pointer; font:inherit; box-shadow:var(--shadow)}
@@ -758,7 +759,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v115</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v116</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -1117,7 +1118,6 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 <div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateT">
   <div class="gate-in">
     <h1 id="gateT">中学受験の相棒</h1>
-    <p class="gate-sub">お家の人が、はじめに選んでください</p>
     <div class="gate-note" id="gateNote" hidden></div>
     <button type="button" class="gate-btn" id="gView"><b>📋 状況を確認する</b><small>進み具合を見るだけです。勉強の時間は計りません。</small></button>
     <button type="button" class="gate-btn main" id="gStudy"><b>✏️ 勉強を始める</b><small id="gStudySub">ここから、座っていた時間・宿題の時間・休憩の時間を計ります。</small></button>
@@ -1485,7 +1485,7 @@ function askEnd(at){
 
 /* ---------- お家の人の暗証番号 ---------- */
 let unlocked = false;
-function openPin(onOk){
+function openPin(onOk, onBack){   // onBack：やめた／まちがえたときに呼ぶ（入口画面から開いたとき用）
   const m = document.getElementById("pinModal"), dots = [...document.querySelectorAll("#pinDots i")];
   const err = document.getElementById("pinErr"), pad = document.getElementById("pinPad");
   let buf = "";
@@ -1497,6 +1497,7 @@ function openPin(onOk){
     buf += v; draw();
     if (buf.length === 4){
       if (buf === PARENT_PIN){ unlocked = true; m.hidden = true; document.removeEventListener("keydown", onKey); onOk(); }
+      else if (onBack){ buf = ""; draw(); close(); toast("暗証番号がちがうので、入口に戻りました"); onBack(); }
       else { err.textContent = "ちがいます"; buf = ""; setTimeout(draw, 250); }
     }
   };
@@ -1508,9 +1509,10 @@ function openPin(onOk){
     pad.appendChild(b);
   });
   const onKey = e => { if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("del");
-                       else if (e.key === "Escape") close(); };
+                       else if (e.key === "Escape") cancel(); };
   const close = () => { m.hidden = true; document.removeEventListener("keydown", onKey); };
-  document.getElementById("pinCancel").onclick = close;
+  const cancel = () => { close(); if (onBack) onBack(); };
+  document.getElementById("pinCancel").onclick = cancel;
   document.addEventListener("keydown", onKey);
   draw(); err.textContent = ""; m.hidden = false;
 }
@@ -4764,7 +4766,10 @@ function showSummary(rec){
   window.addEventListener("pagehide", () => { if (SESS){ sessAccrue(Date.now()); sessSaveLocal(); sessPush(sessRec(null)); } });
   document.getElementById("gView").onclick = () => enterApp("view");
   document.getElementById("gStudy").onclick = () => enterApp("study");
-  document.getElementById("gCheck").onclick = () => { enterApp("check"); showTab("today"); if (unlocked) showTab("check"); else openPin(() => showTab("check")); };
+  document.getElementById("gCheck").onclick = () => {   // 暗証番号が合ったときだけ入る。やめた・まちがえたときは、入口に残る
+    const go = () => { enterApp("check"); showTab("check"); };
+    if (unlocked) go(); else openPin(go, () => {});
+  };
   document.getElementById("sessOk").onclick = () => { document.getElementById("sessModal").hidden = true; };
   document.getElementById("btnSessEnd").onclick = async () => {
     if (MODE !== "study" || !SESS){ MODE = null; showGate(null); return; }   // 状況確認・丸つけ中は、入口に戻るだけ（時間は計っていない）
