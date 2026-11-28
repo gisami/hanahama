@@ -795,12 +795,13 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
     </div>
   </section>
 
+  <div id="catchup"></div>
+
   <div class="zonehead today" id="zoneToday"><b>今日の宿題</b><span>ここから下が、今日やる分です</span></div>
   <div id="sunBanner"></div>
   <div id="nextUp"></div>
 
   <div id="restToday"></div>
-  <div id="catchup"></div>
 
   <section style="margin-top:26px">
     <div class="eyebrow">教科ごとの宿題の進み具合</div>
@@ -1815,7 +1816,30 @@ function buildPlan(){
   const catchup = pending.filter(t => !t.review && SCHED[t.k] && SCHED[t.k] < TODAY && !shownToday.has(t.k))
     .sort((a,b) => SCHED[a.k].localeCompare(SCHED[b.k]) || sortTasks(a,b));
   RV_PLAN = rvByDate;
-  return {byDate, catchup: clusterTasks(catchup, t => SCHED[t.k]), unplaced: [], pending, target: SCHED, impossible: new Set()};
+  return {byDate, catchup: clusterTasks(catchup, t => SCHED[t.k]).sort(nowOrder), unplaced: [], pending, target: SCHED, impossible: new Set()};
+}
+/* ===== 積み残しの「今やる順」（v114）=====
+   1) 復習テストがこれから来る単元を先に、テストが近い順。テストが終わった単元は最後。
+   2) 同じ日のテストなら 社会→算数→理科→国語。
+   3) 同じ単元の中は、教材の優先順位（テストに出やすい順）。
+   4) 同じ教材なら 1回目→2回目→3回目、最後に元の予定日。
+   時間の見込みでは並べない。予定日（SCHED）は動かさない（表示の順番だけ）。 */
+const NOW_SUBJ = {社会:0, 算数:1, 理科:2, 国語:3};
+function nowMatPri(t){
+  const m = t.group ? t.group[0] : t, p = m.part || "";
+  if (m.s === "国語") return {"国語のとも":0, "国語のみち":1, "漢字のひろば":2}[m.mat] ?? 9;
+  if (m.s === "算数") return m.mat === "算数のとも" ? (p === "テ" ? 1 : 0) : m.mat === "計算テキスト" ? 2 : 9;
+  if (m.s === "理科") return p === "レベル1" ? 0 : p === "要点" ? 1 : p === "レベル2" ? 2 : 9;
+  if (m.s === "社会") return m.mat === "マスター社会小4" ? 0 : m.mat === "教科書・授業ノート" ? 1 : 9;
+  return 9;
+}
+function nowOrder(a, b){
+  const ua = unitOf(a.u), ub = unitOf(b.u);
+  const ta = ua && ua.test ? ua.test : "9999-12-31", tb = ub && ub.test ? ub.test : "9999-12-31";
+  const pa = ta < TODAY ? 1 : 0, pb = tb < TODAY ? 1 : 0;
+  return pa - pb || ta.localeCompare(tb) || ((NOW_SUBJ[a.s] ?? 9) - (NOW_SUBJ[b.s] ?? 9))
+    || a.u.localeCompare(b.u) || (nowMatPri(a) - nowMatPri(b)) || (a.rep - b.rep)
+    || (SCHED[a.k] || "").localeCompare(SCHED[b.k] || "");
 }
 
 /* ---------- render helpers ---------- */
@@ -2564,11 +2588,19 @@ function renderToday(plan){
 
   const d = parse(TODAY), cal = CAL[TODAY], off = isOffDay(TODAY);
   const hm = nowHM();
+  // 今日の枠の時間が過ぎたのに終わっていない宿題は、積み残しと同じ「今やる順」の列に入れる（元の枠・予定日は動かさない）
+  const late = [], lateNote = new Map();
+  if (OFFSET === 0 && !off) undone = undone.filter(x => {
+    const g = x.g, isLate = g.slot.end <= hm && g.slot.assign !== "お直し" && !g.slot.rv && !g.fill && !x.t.retry && !x.t.review && !x.t.pin;
+    if (isLate){ late.push(x.t); lateNote.set(x.t.k, `今日 ${g.slot.start}–${g.slot.end} の枠（時間が過ぎた）`); }
+    return !isLate;
+  });
   const cur = today.find(g => g.slot.start <= hm && hm < g.slot.end);
   const next = today.find(g => g.slot.start > hm);
   let line;
   if (off) line = "今日はお休みの日です";
   else if (!total) line = "今日の予定はありません";
+  else if (!undone.length && late.length) line = "まず、上の「今やる順」から始めよう";
   else if (!undone.length) line = waitN ? "宿題はできた！ あとは丸つけ待ち" : "今日の分は全部終わりました";
   else if (cur) line = `今は「${cur.slot.name}」の時間`;
   else if (OFFSET === 0 && undone[0].g.slot.end <= hm) line = "今日の宿題をやろう";
@@ -2623,6 +2655,8 @@ function renderToday(plan){
     host.appendChild(el("div","empty","今日はお休みです。"));
   } else if (!total){
     host.appendChild(el("div","empty","今日の予定はありません。ゆっくり休んでね。"));
+  } else if (!first && late.length){
+    /* 今日の残りは上の「今やる順」の列に出している */
   } else if (!first){
     let box;
     if (waitN){
@@ -2739,16 +2773,16 @@ function renderToday(plan){
     det.appendChild(body); host2.appendChild(det);
   }
 
-  // ===== 積み残し =====
+  // ===== 積み残し：「今やる順」の1本のリスト（折りたたまない・今日の宿題より上） =====
   const cu = document.getElementById("catchup");
   cu.innerHTML = "";
-  // 積み残しのリング：今日 取り返した数 ÷（取り返した数＋残り）。今日の分のリングと同じく、片付けるほど1周に近づく
-  const cuLeft = plan.catchup.reduce((a, t) => a + (t.group ? t.group.length : 1), 0);
+  const cuList = plan.catchup.concat(late).sort(nowOrder);
+  const cuLeft = cuList.reduce((a, t) => a + (t.group ? t.group.length : 1), 0);
   const todayKeys = new Set(); today.forEach(g => g.tasks.forEach(t => (t.group || [t]).forEach(x => todayKeys.add(x.k))));
   const cuDone = TASKS.filter(t => !t.review && !t.retry && taskState(t.k)?.done === TODAY && SCHED[t.k] && SCHED[t.k] < TODAY && !todayKeys.has(t.k)).length;
   if (OFFSET === 0 && (cuLeft || cuDone)){
     const frac = cuDone / (cuDone + cuLeft), CC = 2 * Math.PI * 34, zero = !cuLeft;
-    const oldestD = cuLeft ? SCHED[plan.catchup[0].k] : null;
+    const oldestD = plan.catchup.length ? plan.catchup.map(t => SCHED[t.k]).sort()[0] : null;
     const msg = zero ? `🎉 積み残しゼロ！ 今日 ${cuDone}個 取り返したよ`
       : cuLeft === 1 ? "あと1個で、積み残しゼロ！"
       : cuLeft <= 3 ? `あと${cuLeft}個で ゼロ！ もう少し！`
@@ -2761,24 +2795,22 @@ function renderToday(plan){
     card.id = "cuRing";
     cu.appendChild(card);
   }
-  if (plan.catchup.length){
-    const oldest = SCHED[plan.catchup[0].k];
-    const det = el("details","zone-cu");
-    det.open = CU_OPEN;
-    det.ontoggle = () => { CU_OPEN = det.open; };
-    const sm = el("summary","zonehead");
-    sm.style.cursor = "pointer"; sm.style.listStyle = "none";
-    sm.innerHTML = `<b>⚠ 積み残し ${plan.catchup.length}個</b><span>今日の分ではありません。いちばん古いのは ${fmtMD(oldest)}（${wdOf(oldest)}）の分・${diffDays(oldest, TODAY)}日たった　${det.open ? "▼" : "▶"}</span>`;
-    det.appendChild(sm);
-    const body = el("div","zc-body");
-    body.appendChild(el("p","zc-note","決まった日にやれなかった宿題です（古い順）。ほかの枠に自動では入りません。日曜の予備の時間などで、できるときにやろう。やらないことにする・やったことにするのは、お家の人が「丸つけ」タブで決めます。"));
-    plan.catchup.forEach(t => body.appendChild(taskCard(t, {catchup:true, compact:true})));
-    det.appendChild(body);
-    cu.appendChild(det);
+  if (cuList.length){
+    const zone = el("div", "zone-cu");
+    zone.appendChild(el("div", "zonehead", `<b>⚠ 今やる順（積み残し ${cuList.length}個）</b><span>上から順にやろう。復習テストが近い順です。ここが終わってから、下の今日の宿題へ</span>`));
+    const body = el("div", "zc-body");
+    body.appendChild(el("p", "zc-note", "決まった日・時間にやれなかった宿題です。ほかの枠に自動では入りません。やらないことにする・やったことにするのは、お家の人が「丸つけ」タブでします。"));
+    cuList.forEach((t, i) => {
+      const u = unitOf(t.u), dl = u && u.test ? diffDays(TODAY, u.test) : null;
+      const tchip = dl == null ? "" : dl < 0 ? `<span class="chip">${fmtMD(u.test)}のテストは終わった</span>` : `<span class="chip num ${dl <= 1 ? "redo" : ""}">${fmtMD(u.test)}のテスト（${dl ? `あと${dl}日` : "今日"}）</span>`;
+      body.appendChild(taskCard(t, {catchup: true, compact: true, pre: [`<span class="chip must">${i + 1}番目</span>`, tchip].filter(Boolean), lateNote: lateNote.get(t.k)}));
+    });
+    zone.appendChild(body);
+    cu.appendChild(zone);
   }
   if (OFFSET === 0 && cuLeft && !off){   // 上の「今日の学習」にも出して、見落とさないようにする
     const chip = el("button", "chip redo cu-chip", `⚠ 積み残し ${cuLeft}個${cuDone ? `（今日 ${cuDone}個 取り返した）` : ""} → 見る`); chip.type = "button";
-    chip.onclick = () => { const d = document.querySelector("#catchup details"); if (d) d.open = true; CU_OPEN = true; document.getElementById("cuRing")?.scrollIntoView({behavior: "smooth", block: "start"}); };
+    chip.onclick = () => { (document.getElementById("cuRing") || document.getElementById("catchup")).scrollIntoView({behavior: "smooth", block: "start"}); };
     document.getElementById("heroMeta").appendChild(chip);
   }
   document.getElementById("zoneToday").firstElementChild.textContent = OFFSET === 0 ? "今日の宿題" : `${fmtMD(TODAY)}（${wdOf(TODAY)}）の宿題`;
