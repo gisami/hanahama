@@ -723,6 +723,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 .sess-tag{font-size:11.5px; font-weight:800; color:var(--ink-2); background:var(--card-2); border-radius:999px; padding:3px 10px; align-self:center}
 .sess-end{border:1.5px solid var(--line-2); background:var(--card); color:var(--ink); border-radius:999px; padding:5px 13px; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; align-self:center}
 .sess-end[hidden],.sess-tag[hidden]{display:none}
+.dl-sit{background:var(--card-2); border-radius:12px; padding:10px 12px; margin:0 0 12px; font-size:13.5px}
 .sess-day{border-top:1px solid var(--line); padding:8px 0; font-size:13.5px}
 .sess-day summary{cursor:pointer; line-height:1.7}
 .sess-week{font-weight:800; font-size:14px; margin-bottom:6px}
@@ -757,7 +758,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v114</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v115</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -3527,6 +3528,7 @@ function sessEvents(o){
 function renderDayLog(){
   const body = document.getElementById("dlBody"); if (!body) return;
   const D = addDays(REAL_TODAY, -DL_OFF);
+  const SIT = sessDayHtml(D);
   document.getElementById("dlLabel").textContent = `${fmtMD(D)}（${wdOf(D)}）${DL_OFF === 0 ? " 今日" : ""}`;
   document.getElementById("dlPrev").onclick = () => { DL_OFF++; renderDayLog(); };
   const nx = document.getElementById("dlNext"); nx.disabled = DL_OFF === 0; nx.onclick = () => { if (DL_OFF > 0){ DL_OFF--; renderDayLog(); } };
@@ -3545,7 +3547,7 @@ function renderDayLog(){
     nt.push({nt: true, at, ts: [t], title: taskTitle(gt || t), redo: !!(t.retry || t.note), sec: 0});
   });
   nt.forEach(o => { const a = avgSecOf({group: o.ts}); o.est = ((a != null ? a : (o.ts[0].min ? o.ts[0].min * 60 : HG_DEF * 60)) + 300); });
-  if (!ss.length && !nt.length && !cn.length){ body.innerHTML = `<div class="note">この日は、計った記録がありません。</div>`; return; }
+  if (!ss.length && !nt.length && !cn.length){ body.innerHTML = SIT + `<div class="note">この日は、計った記録がありません。</div>`; return; }
   const redoS = ss.filter(o => o.redo), hwS = ss.filter(o => !o.redo);
   /* 丸つけで「お直し」に戻されたものは、まだ「できた」ではない（宿題タブと同じ数え方）。やり直して合格すると数える */
   const ret = o => o.ts.every(t => PROG[t.k]?.judge === "お直し");
@@ -3569,7 +3571,7 @@ function renderDayLog(){
         ${(o.np || o.auto || forgot(o)) ? `<div class="note">${(o.np || 0) ? `一時中断 ${o.np}回` : ""}${o.auto ? `　<b style="color:var(--redo-ink)">⏰ ${MAX_MIN}分で自動終了</b>` : forgot(o) ? `　<b style="color:var(--redo-ink)">止め忘れ？（${mins(o.raw)}→${MAX_MIN}分）</b>` : ""}</div>` : ""}</div>
       <div class="dl-foot"><span class="dl-dur">${fmtSec(o.sec)}</span><span><span class="dl-open">▼ 詳しく</span><span class="dl-close">▲ とじる</span></span></div></summary>
       <div class="dl-det">${sessEvents(o)}</div></details>`;
-  body.innerHTML = `<div class="dl-tiles">
+  body.innerHTML = SIT + `<div class="dl-tiles">
       <div class="dl-tile"><span>宿題</span><b>${cnt(hwS) + cnt(nt.filter(o => !o.redo))}<small>個</small></b><em>${fm(sum(hwS))}${nt.some(o => !o.redo && !ret(o)) ? `<span class="pl">＋計測なし${cnt(nt.filter(o => !o.redo))}個</span>` : ""}${retN ? `<span class="pl" style="color:var(--redo-ink)">お直し中${retN}個は除く</span>` : ""}</em></div>
       <div class="dl-tile redo"><span>やり直し</span><b>${cnt(redoS) + cnt(nt.filter(o => o.redo))}<small>個</small></b><em>${fm(sum(redoS))}${nt.some(o => o.redo) ? `<span class="pl">＋計測なし${cnt(nt.filter(o => o.redo))}個</span>` : ""}</em></div>
       <div class="dl-tile tot"><span>合計</span><b>${fm(tot)}</b></div></div>${strip}
@@ -4608,7 +4610,7 @@ function sessMonth(rec){ return rec.d.slice(0, 7); }
 const S_DOCS = {}, S_WATCH = {};
 function sessWatch(m){
   if (!DB || S_WATCH[m]) return; S_WATCH[m] = 1;
-  try { DB.doc("sess/" + m).onSnapshot(s => { if (s.exists){ S_DOCS[m] = (s.data() || {}).list || []; try { renderSessCard(); } catch {} } }); } catch {}
+  try { DB.doc("sess/" + m).onSnapshot(s => { if (s.exists){ S_DOCS[m] = (s.data() || {}).list || []; try { renderSessCard(); renderDayLog(); } catch {} } }); } catch {}
 }
 function sessAll(){   // 保存済み＋未送信＋いま進行中の記録を、IDで重ねる
   const mp = {};
@@ -4616,6 +4618,16 @@ function sessAll(){   // 保存済み＋未送信＋いま進行中の記録を�
   sLsGet(SESS_OUT, []).forEach(r => { mp[r.id] = r; });
   if (SESS) mp[SESS.id] = sessRec(null);
   return Object.values(mp).sort((a, b) => a.s - b.s);
+}
+function sessDayHtml(D){   // 日ごとの記録の先頭に出す「座っていた時間」
+  try {
+    sessWatch(D.slice(0, 7));
+    const l = sessAll().filter(r => r.d === D); if (!l.length) return "";
+    const sm = k => l.reduce((a, r) => a + (r[k] || 0), 0), tot = sm("tot"), hw = sm("hw"), br = sm("br"), ot = sm("ot");
+    const pc = v => tot ? (v / tot * 100).toFixed(1) : 0, auto = l.some(r => r.how && r.how.startsWith("自動"));
+    return `<div class="dl-sit"><div><b>座っていた時間　${sFmt(tot)}</b>　<span style="color:var(--ink-2)">宿題 ${sFmt(hw)}・休憩 ${sFmt(br)}・その他 ${sFmt(ot)}</span>${auto ? "　※自動終了あり" : ""}</div>
+      <div class="sess-bar"><i style="width:${pc(hw)}%;background:var(--good)"></i><i style="width:${pc(br)}%;background:#E8A23D"></i><i style="width:${pc(ot)}%;background:var(--line-2)"></i></div></div>`;
+  } catch { return ""; }
 }
 function renderSessCard(){
   const box = document.getElementById("sessBody"); if (!box) return;
