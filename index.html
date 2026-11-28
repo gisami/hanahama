@@ -759,7 +759,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v116</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v117</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -4688,9 +4688,13 @@ function sessAccrue(now){   // 前回からの経過を、宿題／休憩に振�
   WR = !!(r && r.start); WE = WR ? elapsed(r) * 1000 : 0; WB = !!BRK;
   if (WR) LA = Math.max(LA, now);
 }
+let VA = 0;   // 状況確認・丸つけ中の、最後の操作（メモリのみ）
 function sessTick(){
-  if (!SESS) return;
   const now = Date.now();
+  if ((MODE === "view" || MODE === "check") && now - VA >= SESS_IDLE){   // 見るだけの画面も、40分操作がなければ入口に戻す（鍵もかけ直す）
+    MODE = null; unlocked = false; document.getElementById("pinModal").hidden = true; showGate(null); return;
+  }
+  if (!SESS) return;
   sessAccrue(now);
   if (now - LA >= SESS_IDLE){ sessClose(Math.min(now, LA + SESS_TAIL), "自動（40分操作なし）", true); return; }
   if (S_DIRTY || now - S_SAVED > 30000) sessSaveLocal();
@@ -4737,7 +4741,7 @@ function showGate(rec){
   try { g.scrollTop = 0; } catch {}
 }
 function enterApp(mode){
-  MODE = mode; document.getElementById("gate").hidden = true;
+  MODE = mode; VA = Date.now(); document.getElementById("gate").hidden = true;
   if (mode === "study"){
     if (!SESS) sessBegin("勉強を始める"); else { LT = Date.now(); LA = Math.max(LA, 0); }
   }
@@ -4758,11 +4762,11 @@ function showSummary(rec){
     if (now - LA >= SESS_IDLE){ const rec = sessClose(LA + SESS_TAIL, "自動（次回起動で確定）", false); showGate(rec); }
     else { WR = timerOn(); WB = !!BRK; }
   } else showGate(null);
-  const touch = () => { if (MODE === "study" && SESS){ const t = Date.now(); if (t - LA > 1000){ LA = t; S_DIRTY = true; } } };   // 保存はしない。変数を書きかえるだけ
+  const touch = () => { if (MODE === "view" || MODE === "check") VA = Date.now(); if (MODE === "study" && SESS){ const t = Date.now(); if (t - LA > 1000){ LA = t; S_DIRTY = true; } } };   // 保存はしない。変数を書きかえるだけ
   ["pointerdown", "keydown", "touchstart", "wheel"].forEach(ev => document.addEventListener(ev, touch, {passive: true, capture: true}));
   document.addEventListener("scroll", touch, {passive: true, capture: true});
   setInterval(sessTick, 5000);
-  document.addEventListener("visibilitychange", () => { if (document.hidden){ if (SESS){ sessAccrue(Date.now()); sessSaveLocal(); } } else { if (SESS) sessTick(); sessFlush(); } });
+  document.addEventListener("visibilitychange", () => { if (document.hidden){ if (SESS){ sessAccrue(Date.now()); sessSaveLocal(); } } else { sessTick(); sessFlush(); } });
   window.addEventListener("pagehide", () => { if (SESS){ sessAccrue(Date.now()); sessSaveLocal(); sessPush(sessRec(null)); } });
   document.getElementById("gView").onclick = () => enterApp("view");
   document.getElementById("gStudy").onclick = () => enterApp("study");
