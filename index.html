@@ -723,6 +723,14 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 .sess-tag{font-size:11.5px; font-weight:800; color:var(--ink-2); background:var(--card-2); border-radius:999px; padding:3px 10px; align-self:center}
 .sess-end{border:1.5px solid var(--line-2); background:var(--card); color:var(--ink); border-radius:999px; padding:5px 13px; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; align-self:center}
 .sess-end[hidden],.sess-tag[hidden]{display:none}
+.sess-day{border-top:1px solid var(--line); padding:8px 0; font-size:13.5px}
+.sess-day summary{cursor:pointer; line-height:1.7}
+.sess-week{font-weight:800; font-size:14px; margin-bottom:6px}
+.sess-bar{display:flex; height:12px; border-radius:6px; overflow:hidden; margin:8px 0 4px; background:var(--card-2)}
+.sess-bar i{display:block; height:100%}
+.sess-leg{display:flex; gap:12px; font-size:11.5px; color:var(--ink-2); margin-bottom:6px}
+.sess-leg span::before{content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--c); margin-right:4px}
+.sess-one{font-size:12.5px; color:var(--ink-2); line-height:1.8}
 .sess-rows{margin:6px 0 12px; font-size:14px; line-height:1.9}
 .sess-rows b{font-variant-numeric:tabular-nums}
 
@@ -749,7 +757,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v113</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v114</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -823,6 +831,9 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 </main>
 
 <main class="wrap view" id="view-review" hidden>
+  <section class="rvcard" id="sessCard"><h3>座っていた時間と、宿題の時間</h3>
+    <div class="note" style="margin:2px 0 10px">アプリで「勉強を始める」から「終わり」までを1回として記録しています。「その他の時間」は、宿題と休憩のほかの時間です（考えている時間・準備の時間なども入ります）。</div>
+    <div id="sessBody"></div></section>
   <section class="rvcard wk-green" id="wkSum"><details id="wkDet"><summary><h3 style="display:inline">日曜の家族ふり返り（週のまとめ）</h3></summary>
     <div class="wknav" style="margin-top:10px"><button class="btn ghost sm" id="wkPrev" type="button">◀ 前の週</button><b id="wkLabel" style="font-size:13px"></b><button class="btn ghost sm" id="wkNext" type="button">次の週 ▶</button></div>
     <div id="wkBody"></div>
@@ -3292,6 +3303,7 @@ function renderPubReview(h){
   if (!list.length) tb.innerHTML = '<div class="note">まだ公開テストの記録はありません。</div>';
 }
 function renderReview(){
+  try { renderSessCard(); } catch {}
   renderWeekendReview();
   if (!document.getElementById("rvSubj")) return;
   const SUBS = ["全部","算数","国語","理科","社会"], on = u => RV_SUBJ === "全部" || u.subject === RV_SUBJ;
@@ -4562,6 +4574,42 @@ function sessRec(end, how){   // 保存用の記録を作る
 function sessSaveLocal(){ if (SESS){ SESS.la = LA; sLsSet(SESS_KEY, SESS); } S_DIRTY = false; S_SAVED = Date.now(); }
 function sessMonth(rec){ return rec.d.slice(0, 7); }
 const S_DOCS = {}, S_WATCH = {};
+function sessWatch(m){
+  if (!DB || S_WATCH[m]) return; S_WATCH[m] = 1;
+  try { DB.doc("sess/" + m).onSnapshot(s => { if (s.exists){ S_DOCS[m] = (s.data() || {}).list || []; try { renderSessCard(); } catch {} } }); } catch {}
+}
+function sessAll(){   // 保存済み＋未送信＋いま進行中の記録を、IDで重ねる
+  const mp = {};
+  Object.values(S_DOCS).forEach(l => l.forEach(r => { mp[r.id] = r; }));
+  sLsGet(SESS_OUT, []).forEach(r => { mp[r.id] = r; });
+  if (SESS) mp[SESS.id] = sessRec(null);
+  return Object.values(mp).sort((a, b) => a.s - b.s);
+}
+function renderSessCard(){
+  const box = document.getElementById("sessBody"); if (!box) return;
+  const now = new Date(); sessWatch(iso(now).slice(0, 7)); { const pv = new Date(now.getFullYear(), now.getMonth() - 1, 1); sessWatch(iso(pv).slice(0, 7)); }
+  const all = sessAll(), days = [];
+  for (let i = 0; i < 7; i++){ const d = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)); days.push(d); }
+  const by = {}; all.forEach(r => { (by[r.d] = by[r.d] || []).push(r); });
+  const sum = (l, k) => l.reduce((a, r) => a + (r[k] || 0), 0);
+  const hm = ms => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const wd = d => "日月火水木金土"[parse(d).getDay()];
+  const rows = days.map(d => {
+    const l = by[d] || []; if (!l.length) return "";
+    const tot = sum(l, "tot"), hw = sum(l, "hw"), br = sum(l, "br"), ot = sum(l, "ot");
+    const pc = v => tot ? (v / tot * 100).toFixed(1) : 0;
+    const auto = l.some(r => r.how && r.how.startsWith("自動"));
+    return `<details class="sess-day"><summary><b>${fmtMD(d)}（${wd(d)}）</b>　座っていた ${sFmt(tot)}　<span style="color:var(--ink-2)">宿題 ${sFmt(hw)}・休憩 ${sFmt(br)}・その他 ${sFmt(ot)}</span>${auto ? " ※自動終了あり" : ""}</summary>
+      <div class="sess-bar"><i style="width:${pc(hw)}%;background:var(--good)"></i><i style="width:${pc(br)}%;background:#E8A23D"></i><i style="width:${pc(ot)}%;background:var(--line-2)"></i></div>
+      <div class="sess-leg"><span style="--c:var(--good)">宿題</span><span style="--c:#E8A23D">休憩</span><span style="--c:var(--line-2)">その他</span></div>
+      ${l.map(r => `<div class="sess-one">${hm(r.s)}〜${r.e ? hm(r.e) : "（継続中）"}　${sFmt(r.tot)}（宿題 ${sFmt(r.hw)}・休憩 ${sFmt(r.br)}・その他 ${sFmt(r.ot)}）${r.how && r.how.startsWith("自動") ? "　※自動で終了" : ""}<small>　${esc(r.via || "")}</small></div>`).join("")}
+    </details>`;
+  }).join("");
+  const wk = days.flatMap(d => by[d] || []);
+  box.innerHTML = rows
+    ? `<div class="sess-week">最近7日　座っていた ${sFmt(sum(wk, "tot"))}　（宿題 ${sFmt(sum(wk, "hw"))}・休憩 ${sFmt(sum(wk, "br"))}・その他 ${sFmt(sum(wk, "ot"))}）</div>` + rows
+    : `<div class="empty">まだ記録がありません。入口の「勉強を始める」から始めると、ここに出ます。</div>`;
+}
 function sessFlush(){   // 未送信の記録を、スプレッドシート(月ごとの1行)にまとめて書く
   if (!DB) return;
   const out = sLsGet(SESS_OUT, []); if (!out.length) return;
@@ -4569,7 +4617,7 @@ function sessFlush(){   // 未送信の記録を、スプレッドシート(月�
   const byM = {}; out.forEach(r => { (byM[sessMonth(r)] = byM[sessMonth(r)] || {})[r.id] = r; });
   Object.keys(byM).forEach(m => {
     const path = "sess/" + m;
-    if (!S_WATCH[m]){ S_WATCH[m] = 1; try { DB.doc(path).onSnapshot(s => { if (s.exists) S_DOCS[m] = (s.data() || {}).list || []; }); } catch {} }
+    sessWatch(m);
     const base = (S_DOCS[m] || []).filter(r => !byM[m][r.id]);
     const list = [...base, ...Object.values(byM[m])].slice(-150);
     S_DOCS[m] = list;
