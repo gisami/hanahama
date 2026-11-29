@@ -4070,16 +4070,19 @@ const SOUND_ON = true;   /* 音は常にON（切り替えは廃止）。以前�
 try { localStorage.removeItem("hh_sound"); } catch {}
 let AC = null;
 function audioCtx(){ try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; AC = AC || new C(); if (AC.state === "suspended") AC.resume(); return AC; } catch { return null; } }
-function whistle(n){   // 目標時間の合図。耳にやさしい、やわらかく低めの「ポーン」（音量も小さめ）
+function whistle(n){   // 目標時間の合図。鋭くない、やわらかい2音の「ポーン・ポーン」。スマホのスピーカーでも聞こえる高さ・大きさにする
   try { navigator.vibrate && navigator.vibrate([300, 100, 300]); } catch {}
   if (!SOUND_ON) return;
   const c = audioCtx(); if (!c) return;
+  const m = c.createGain(), lp = c.createBiquadFilter();
+  lp.type = "lowpass"; lp.frequency.value = 2200; m.gain.value = 1; m.connect(lp); lp.connect(c.destination);
   for (let i = 0; i < n; i++){
-    const t0 = c.currentTime + i * .9, g = c.createGain(), lp = c.createBiquadFilter();
-    lp.type = "lowpass"; lp.frequency.value = 900;
-    g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(.1, t0 + .08); g.gain.exponentialRampToValueAtTime(.0001, t0 + .8);
-    [[392, 1], [523, .5]].forEach(([f, v]) => { const o = c.createOscillator(), og = c.createGain(); o.type = "sine"; o.frequency.value = f; og.gain.value = v; o.connect(og); og.connect(lp); o.start(t0); o.stop(t0 + .85); });
-    lp.connect(g); g.connect(c.destination);
+    [[660, 0], [880, .42]].forEach(([f, dt]) => {
+      const t0 = c.currentTime + i * 1.2 + dt, g = c.createGain();
+      g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(.3, t0 + .05); g.gain.exponentialRampToValueAtTime(.0001, t0 + .7);
+      [[f, 1], [f * 2, .25]].forEach(([ff, v]) => { const o = c.createOscillator(), og = c.createGain(); o.type = "sine"; o.frequency.value = ff; og.gain.value = v; o.connect(og); og.connect(g); o.start(t0); o.stop(t0 + .75); });
+      g.connect(m);
+    });
   }
 }
 /* ---------- 干支のなき声（WebAudioで作った、1.5秒ほどの短い声。音量の確認にも使える） ---------- */
