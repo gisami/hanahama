@@ -555,16 +555,33 @@ table.tbl{width:100%; border-collapse:collapse; font-size:13px}
 .fx-goal{align-items:center}
 .fx-goal b{font-family:var(--font-round); font-size:34px; line-height:1}
 .fx-clock{display:flex; flex-direction:column; align-items:center; gap:10px}
-.glass-row{display:grid; grid-template-columns:128px minmax(0,1fr); gap:14px; align-items:center; width:100%}
-.hg{width:128px; height:179px; display:block; overflow:visible}
-.hg .glass{fill:none; stroke:var(--ink-3); stroke-width:3.5; stroke-linejoin:round}
-.hg .glass.cap{stroke-width:6; stroke-linecap:round}
-.hg .sand{fill:var(--s,var(--accent))}
-.hg.over .sand{fill:var(--redo)}
-.hg .stream{stroke:var(--s,var(--accent)); stroke-width:1.8; stroke-linecap:round}
-.hg.flip{animation:hgflip .55s ease-in-out}
-@keyframes hgflip{from{transform:rotate(180deg)}to{transform:rotate(0)}}
-.hg.over .stream{stroke:var(--redo)}
+.glass-row{display:flex; flex-direction:column; gap:10px; align-items:stretch; width:100%}
+.glass-row .fx-readout{text-align:center}
+.glass-row .fx-timerow{justify-content:center}
+.runner{--gw:44px; width:100%; padding-top:6px}
+.rn-track{position:relative; height:84px}
+.rn-lane{position:absolute; left:0; right:0; bottom:6px; height:14px; border-radius:8px; background:var(--track); overflow:hidden}
+.rn-after{position:absolute; top:0; bottom:0; left:70%; right:0; background:var(--redo-bg)}
+.rn-done{position:absolute; top:0; bottom:0; left:0; width:calc(var(--gw)/2 + (100% - var(--gw)) * var(--f,0)); background:var(--s,var(--accent)); opacity:.55; border-radius:8px}
+.rn-goal{position:absolute; bottom:4px; left:calc((100% - var(--gw)) * .7 + var(--gw)/2); transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; line-height:1}
+.rn-flag{font-size:26px; margin-bottom:-2px}
+.rn-golab{font-size:11px; font-weight:900; color:var(--ink-2); background:var(--card); border-radius:6px; padding:1px 5px}
+.rn-girl{position:absolute; bottom:14px; width:var(--gw); left:calc((100% - var(--gw)) * var(--f,0))}
+.girl{width:var(--gw); height:auto; display:block; overflow:visible}
+.girl .arm,.girl .leg{transform-origin:24px 26px}
+.girl .leg{transform-origin:24px 40px}
+.runner.run .bob{animation:rbob .36s ease-in-out infinite}
+.runner.run .l1,.runner.run .a2{animation:rswing .72s ease-in-out infinite alternate}
+.runner.run .l2,.runner.run .a1{animation:rswing .72s ease-in-out infinite alternate-reverse}
+@keyframes rswing{from{transform:rotate(-38deg)}to{transform:rotate(38deg)}}
+@keyframes rbob{50%{transform:translateY(-2px)}}
+.girl .sweat{opacity:0}
+.girl .sd{fill:#8EC9F2}
+.runner.over .sweat{opacity:1}
+.runner.over.run .sd{animation:rdrip 1s ease-in infinite}
+.runner.over.run .s2{animation-delay:.33s}.runner.over.run .s3{animation-delay:.66s}
+@keyframes rdrip{from{transform:translateY(-4px);opacity:0}30%{opacity:1}to{transform:translateY(10px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.runner.run .bob,.runner.run .l1,.runner.run .l2,.runner.run .a1,.runner.run .a2,.runner.over.run .sd{animation:none}}
 .dg{display:inline-block; width:.62em; text-align:center}
 .dc{display:inline-block; width:.3em; text-align:center}
 .fx-time{min-width:calc(.62em*3 + .3em)}
@@ -585,7 +602,7 @@ table.tbl{width:100%; border-collapse:collapse; font-size:13px}
 .bd.cur{background:var(--s,var(--accent)); opacity:.35; animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:1}}
 .bead-legend{font-size:12.5px; color:var(--ink-3); font-weight:700}
-@media (prefers-reduced-motion:reduce){.hg.flip{animation:none}.bd.cur{animation:none}}
+@media (prefers-reduced-motion:reduce){.bd.cur{animation:none}}
 /* 振返り */
 .fchips{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px}
 .fchip{border:1px solid var(--line-2); background:var(--card); color:var(--ink-2); border-radius:999px; padding:6px 14px; font:inherit; font-size:13px; font-weight:700; cursor:pointer}
@@ -3939,37 +3956,35 @@ function openSkip(k){
   m.hidden = false;
 }
 
-/* ---- 砂時計とつぶ ---- */
-const GLASS_D = "M18 8 H82 C82 40 60 58 56 70 C60 82 82 100 82 132 H18 C18 100 40 82 44 70 C40 58 18 40 18 8 Z";
+/* ---- ランナー（女の子が左から右へ走って、時間の経過を見せる） ----
+   ゴール（目標時間）はトラックの左から 7/10 の位置。目標を過ぎても、残り 3/10 を汗をかきながら走り続ける */
+const GOAL_FRAC = 0.7;
 function glassSVG(){
-  return `<svg class="hg" id="hg" viewBox="0 0 100 140" aria-hidden="true">
-    <defs><clipPath id="hgClip"><path d="${GLASS_D}"/></clipPath></defs>
-    <g clip-path="url(#hgClip)">
-      <path class="sand" id="hgTop" d="M0 8 L100 8 L100 70 L0 70 Z"/>
-      <path class="sand" id="hgBot" d="M0 132 L100 132 Z"/>
-      <line class="stream" id="hgStream" x1="50" y1="70" x2="50" y2="132" visibility="hidden"/>
-    </g>
-    <path class="glass" d="${GLASS_D}"/>
-    <path class="glass cap" d="M10 8 H90 M10 132 H90"/>
-  </svg>`;
+  const girl = `<svg class="girl" viewBox="0 0 44 58" aria-hidden="true">
+      <g class="bob">
+        <path d="M17 12 C5 9 3 26 10 30 C8 22 12 17 18 17 Z" fill="#7A4A2B"/>
+        <g class="arm a2"><path d="M24 26 L24 37" stroke="#F3C9A5" stroke-width="4" stroke-linecap="round"/></g>
+        <g class="leg l2"><path d="M24 40 L24 54" stroke="#F3C9A5" stroke-width="4.5" stroke-linecap="round"/><path d="M22 55 H28" stroke="#E86A8A" stroke-width="4" stroke-linecap="round"/></g>
+        <path d="M17 24 L31 24 L34 42 L14 42 Z" fill="var(--s,var(--accent))"/>
+        <circle cx="25" cy="14" r="9.5" fill="#FBD9BE"/>
+        <path d="M15 14 C14 3 35 2 35 14 C31 9 21 9 15 14 Z" fill="#7A4A2B"/>
+        <circle cx="29" cy="15" r="1.4" fill="#1F2340"/>
+        <path d="M27 19 Q30 21 32 19" stroke="#C0604A" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+        <circle cx="30" cy="17.5" r="2" fill="#F6A5A5" opacity=".55"/>
+        <g class="leg l1"><path d="M24 40 L24 54" stroke="#F3C9A5" stroke-width="4.5" stroke-linecap="round"/><path d="M22 55 H28" stroke="#E86A8A" stroke-width="4" stroke-linecap="round"/></g>
+        <g class="arm a1"><path d="M24 26 L24 37" stroke="#F3C9A5" stroke-width="4" stroke-linecap="round"/></g>
+      </g>
+      <g class="sweat"><path class="sd s1" d="M12 8 q-2.4 4 0 5.4 q2.4 -1.4 0 -5.4z"/><path class="sd s2" d="M7 20 q-2.4 4 0 5.4 q2.4 -1.4 0 -5.4z"/><path class="sd s3" d="M38 4 q-2.4 4 0 5.4 q2.4 -1.4 0 -5.4z"/></g>
+    </svg>`;
+  return `<div class="runner" id="hg" aria-hidden="true">
+    <div class="rn-track">
+      <div class="rn-lane"><div class="rn-after"></div><div class="rn-done" id="rnDone"></div></div>
+      <div class="rn-goal"><span class="rn-flag">🏁</span><span class="rn-golab">目標</span></div>
+      <div class="rn-girl" id="rnGirl">${girl}</div>
+    </div>
+  </div>`;
 }
-/* 砂時計：ガラスの形から体積を求め、全体の時間を割った量を、1秒ごとに落とす */
-const HG = (() => {
-  const bez = (p, n = 240) => Array.from({length: n + 1}, (_, i) => { const t = i / n, u = 1 - t;
-    return {y: u*u*u*p[0][1] + 3*u*u*t*p[1][1] + 3*u*t*t*p[2][1] + t*t*t*p[3][1], x: u*u*u*p[0][0] + 3*u*u*t*p[1][0] + 3*u*t*t*p[2][0] + t*t*t*p[3][0]}; });
-  const topE = bez([[82,8],[82,40],[60,58],[56,70]]), botE = bez([[56,70],[60,82],[82,100],[82,132]]);
-  const wTop = y => { for (let i = 1; i < topE.length; i++) if (topE[i].y >= y) return 2 * (topE[i].x - 50); return 12; };
-  const wBot = y => { for (let i = 1; i < botE.length; i++) if (botE[i].y >= y) return 2 * (botE[i].x - 50); return 64; };
-  const tab = (y0, y1, w) => { const out = [], n = 124; let acc = 0; for (let i = 0; i <= n; i++){ const y = y0 + (y1 - y0) * i / n; out.push({y, a: acc}); acc += w(y) * (y1 - y0) / n; } return {t: out, total: acc}; };
-  const T = tab(8, 70, wTop), B = tab(70, 132, wBot);
-  const at = (X, frac, fromEnd) => { const target = X.total * frac; const arr = fromEnd ? X.t.map(p => ({y: p.y, a: X.total - p.a})) : X.t;
-    for (let i = 1; i < arr.length; i++){ const a0 = arr[i-1], a1 = arr[i]; const lo = Math.min(a0.a, a1.a), hi = Math.max(a0.a, a1.a);
-      if (target >= lo && target <= hi) return a0.y + (a1.y - a0.y) * ((target - a0.a) / ((a1.a - a0.a) || 1)); }
-    return fromEnd ? 70 : 132; };
-  return {
-    topLevel: remain => at(T, remain, true),      // 上に残っている砂（体積の割合）の表面の高さ
-    botLevel: fall => at(B, fall, true) };        // 下にたまった砂の表面の高さ（下から数える）
-})();
+
 const MAX_MIN = 30, MAX_SEC = MAX_MIN * 60;   // どんな宿題も30分で自動終了。それを超えた古い記録は「止め忘れ」とみなし、30分として数える
 const secOf = x => Math.min(x.sec || 0, MAX_SEC);
 const HG_DEF = 8, HG_OFFSET = 1, AVG_MIN_N = 3, CALC_MIN = 6;   // 計算テキストは平均を使わず、いつも6分から始める
@@ -4040,32 +4055,31 @@ const avgNote = t => { const a = avgSecOf(t);
   if (isCalcT(t)) return `<div class="note fx-avg">計算テキストは、いつも ${CALC_MIN}分 から始めます</div>`;
   return a == null ? `<div class="note fx-avg">この宿題の平均時間：記録が${AVG_MIN_N}回たまると出ます</div>`
     : `<div class="note fx-avg">この宿題の平均 <b>${(a / 60).toFixed(1)}分</b>　（タイマーの初めは 平均−${HG_OFFSET}分）</div>`; };
-function paintSand(t, e, running){
+function paintSand(t, e, running){   // ランナーを動かす（目標時間でトラックの 7/10 に着く。そのあとも走り続ける）
   const g = document.getElementById("hg"); if (!g) return;
-  const total = setMinOf(t) * 60, f = Math.min(1, Math.floor(e) / total);   // 1秒ごとに進める
-  g.classList.toggle("over", e > total);
-  const top = document.getElementById("hgTop"), bot = document.getElementById("hgBot"), st = document.getElementById("hgStream");
-  const ys = f >= 1 ? 70 : HG.topLevel(1 - f), yc = Math.min(70, ys + 3.5 * Math.sin(Math.PI * f));
-  top.setAttribute("d", f >= 1 ? "M0 70 Z" : `M0 ${ys} L50 ${yc} L100 ${ys} L100 70 L0 70 Z`);
-  const lvl = f <= 0 ? 132 : HG.botLevel(f);
-  bot.setAttribute("d", f <= 0 ? "M0 132 Z" : `M0 132 L0 ${lvl} L50 ${Math.max(70, lvl - Math.min(7, 2 + f * 9))} L100 ${lvl} L100 132 Z`);
-  st.setAttribute("y2", String(f <= 0 ? 132 : Math.max(70, lvl - Math.min(7, 2 + f * 9)))); st.setAttribute("visibility", running && f > 0 && f < 1 ? "visible" : "hidden");
+  const total = setMinOf(t) * 60, over = e > total;
+  const f = Math.max(0, Math.min(1, (e / total) * GOAL_FRAC));
+  g.classList.toggle("over", over); g.classList.toggle("run", !!running);
+  const girl = document.getElementById("rnGirl"), done = document.getElementById("rnDone");
+  girl.style.setProperty("--f", f.toFixed(5)); done.style.setProperty("--f", f.toFixed(5));
 }
+
 const ALARMED = {};
 /* ---- 音：笛・5分ごとの声 ---- */
 const SOUND_ON = true;   /* 音は常にON（切り替えは廃止）。以前の「OFF」の保存も消す */
 try { localStorage.removeItem("hh_sound"); } catch {}
 let AC = null;
 function audioCtx(){ try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; AC = AC || new C(); if (AC.state === "suspended") AC.resume(); return AC; } catch { return null; } }
-function whistle(n){   // ピーッ（笛）。ホイッスルのように高い音を細かくふるわせる
+function whistle(n){   // 目標時間の合図。耳にやさしい、やわらかく低めの「ポーン」（音量も小さめ）
   try { navigator.vibrate && navigator.vibrate([300, 100, 300]); } catch {}
   if (!SOUND_ON) return;
   const c = audioCtx(); if (!c) return;
   for (let i = 0; i < n; i++){
-    const t0 = c.currentTime + i * .75, o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), g = c.createGain();
-    o.type = "sine"; o.frequency.value = 2900; lfo.frequency.value = 36; lg.gain.value = 140; lfo.connect(lg); lg.connect(o.frequency);
-    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.4, t0 + .03); g.gain.setValueAtTime(.4, t0 + .5); g.gain.exponentialRampToValueAtTime(.0001, t0 + .6);
-    o.connect(g); g.connect(c.destination); o.start(t0); lfo.start(t0); o.stop(t0 + .65); lfo.stop(t0 + .65);
+    const t0 = c.currentTime + i * .9, g = c.createGain(), lp = c.createBiquadFilter();
+    lp.type = "lowpass"; lp.frequency.value = 900;
+    g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(.1, t0 + .08); g.gain.exponentialRampToValueAtTime(.0001, t0 + .8);
+    [[392, 1], [523, .5]].forEach(([f, v]) => { const o = c.createOscillator(), og = c.createGain(); o.type = "sine"; o.frequency.value = f; og.gain.value = v; o.connect(og); og.connect(lp); o.start(t0); o.stop(t0 + .85); });
+    lp.connect(g); g.connect(c.destination);
   }
 }
 /* ---------- 干支のなき声（WebAudioで作った、1.5秒ほどの短い声。音量の確認にも使える） ---------- */
@@ -4183,9 +4197,9 @@ function paintClock(t, e, running){
   const big = document.getElementById("fxTime"), unit = document.getElementById("fxUnit");
   big.innerHTML = clockHTML(clock(over ? e - total : total - e));   // タイマー（残り）→ 0になったらストップウォッチ（超過）
   big.classList.toggle("over", over);
-  if (unit) unit.textContent = over ? "超過" : "残り";
+  if (unit) unit.textContent = over ? "ゴール後" : "ゴールまで";
   const left = document.getElementById("fxLeft");
-  left.innerHTML = over ? `タイマー ${setMinOf(t)}分が終わりました　合計 ${clockHTML(clock(e))}` : `ここまで ${clockHTML(clock(e))}　（セット ${setMinOf(t)}分）`;
+  left.innerHTML = over ? `目標の ${setMinOf(t)}分 を過ぎたよ。あわてず ゆっくり　合計 ${clockHTML(clock(e))}` : `ここまで ${clockHTML(clock(e))}　（セット ${setMinOf(t)}分）`;
   left.classList.toggle("over", over);
   if (over && running && !ALARMED[t.k] && e - total < 5){ ALARMED[t.k] = 1; timerAlarm(); }
   if (!over) delete ALARMED[t.k];
@@ -4229,7 +4243,7 @@ function renderFocus(){
       <div class="fx-goal">${locked ? "" : `<button type="button" class="fx-ar" id="fxDn" aria-label="1分へらす">▼</button>`}<span>タイマー <b>${setMinOf(t)}</b>分</span>${locked ? "" : `<button type="button" class="fx-ar" id="fxUp" aria-label="1分ふやす">▲</button>`}</div>
       ${avgNote(t)}
       <div class="glass-row">${glassSVG()}
-        <div class="fx-readout"><div class="fx-timerow"><div class="fx-time num${running ? "" : " paused"}" id="fxTime">0:00</div><span class="fx-unitlab" id="fxUnit">残り</span></div>
+        <div class="fx-readout"><div class="fx-timerow"><div class="fx-time num${running ? "" : " paused"}" id="fxTime">0:00</div><span class="fx-unitlab" id="fxUnit">ゴールまで</span></div>
           <div class="fx-left" id="fxLeft"></div>
           <div class="fx-state" id="fxState">${label}</div></div></div>
       <div class="beads" id="beads"></div>
