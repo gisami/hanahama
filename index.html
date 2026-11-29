@@ -759,7 +759,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v117</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v118</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -1245,6 +1245,9 @@ let ALLTASKS = DATA.tasks;
 let TASKS = DATA.tasks;      // 開始日でしぼった宿題（＋解き直し）
 let TASKMAP = {};
 let SCORES = {review:{}, pub:{}};
+let SCORES_READY = false;   // scores/main を読み込んだあとだけ、確報の反映・保存をする（空のまま上書きしないため）
+let REVFIXED = null;      // 確報：スプレッドシート「復習テスト記録」で区分が「確報」の点数（マイページから取得したもの）。娘さんの入力（速報）では上書きされない
+let MONTH_SHEET = null;   // スプレッドシート「浜_月間成績」から届く月の成績個人票（Apps Script経由）。直書きはしない
 
 const PARENT_PIN = "1511";
 const PART_LABEL = {"テ":"テーマ","練":"練習問題","B":"B問題","C":"C問題"};
@@ -1417,7 +1420,7 @@ function initImport(){
     if (!await ask(`${IMP_ROWS.length}件の点数とクラス平均を上書きします。よろしいですか？`, "上書きする")) return;
     IMP_ROWS.forEach(x => {
       const u = REVUNITS.find(v => v.key === x.key), o = SCORES.review[x.key] || {};
-      const n = {...o, score: x.score, at: o.at || (u && u.test) || undefined};
+      const n = {...o, score: x.score, at: o.at || (u && u.test) || undefined, fixed: "app"};
       if (x.avg != null) n.avg = x.avg;
       if (x.cr || x.ar || x.allAvg != null) n.rank = {c: x.cr || null, a: x.ar || null, allAvg: x.allAvg ?? null};
       delete n.avgN; delete n.src;
@@ -1594,11 +1597,22 @@ async function boot(){
     if (d.start) START = d.start;
     render();
   }, e => console.warn(e));
+  DB.doc("review/fixed").onSnapshot(snap => {
+    const d = snap.exists ? (snap.data() || {}) : {};
+    REVFIXED = d.scores && Object.keys(d.scores).length ? d.scores : null;
+    if (SCORES_READY && applyFixed()) saveScores(); else render();
+  }, e => console.warn(e));
+  DB.doc("month/sheet").onSnapshot(snap => {
+    const d = snap.exists ? (snap.data() || {}) : {};
+    MONTH_SHEET = d.months && Object.keys(d.months).length ? d.months : null;
+    render();
+  }, e => console.warn(e));
   DB.doc("scores/main").onSnapshot(snap => {
+    SCORES_READY = true;
     if (!snap.exists){ importPast(); if ((SCORES.imports||[]).length || Object.keys(SCORES.review||{}).length) saveScores(); return; }
     const d = snap.data() || {};
     SCORES = {review: d.review || {}, pub: d.pub || {}, imports: d.imports || [], month: d.month || {}, skip: d.skip || {}, lastImport: d.lastImport};
-    if (importPast()){ saveScores(); return; }
+    if (importPast() | applyFixed()){ saveScores(); return; }
     render(); openInitialTab();
   }, e => console.warn(e));
 }
@@ -1855,7 +1869,6 @@ const PAST_TESTS = [["算023","算数",23,"2026-08-18",48],["理023","理科",23
   ["国025","国語",25,"2026-09-12",34],["算027","算数",27,"2026-09-15",60]];
 const PAST_TESTS2 = [["社023","社会",23,"2026-08-20",71],["社024","社会",24,"2026-08-27",74],["社025","社会",25,"2026-09-10",81]];
 const PAST_NAMES = {算023:"数列(1)",算024:"数列(2)",算025:"日暦算(1)",算026:"日暦算(2)",国023:"漢字とことば",理023:"動物の観察",理024:"熱とものの性質",理025:"熱とものの性質",社023:"関東地方(3)",社024:"関東地方(4)",社025:"東北地方(1)"};
-const MONTH_N = {"2026-09": {all:25, 国語:25, 算数:25, 理科:25, 社会:28, soc:28}, "2026-08": {all:22, 国語:22, 算数:22, 理科:22, 社会:22, soc:22}, "2026-07": {all:23, 国語:23, 算数:23, 理科:23, 社会:27, soc:27}};   // 成績表で見えた最少人数
 const AVG_ID = "kojin-2026-09-avg";
 /* 平均点：成績表に見えた生徒の平均（[平均, 人数]）。クラス全体ではなく、見えた範囲の目安 */
 const AVG_SEEN = {"算023": [67.0, 21], "理023": [82.5, 24], "国023": [60.0, 23], "算024": [78.3, 24], "理024": [83.1, 24], "算025": [81.1, 22], "算026": [72.9, 21], "理025": [77.6, 22], "国025": [70.4, 23], "算027": [73.7, 23], "社023": [74.2, 26], "社024": [77.5, 26], "社025": [81.1, 26]};
@@ -1869,11 +1882,6 @@ const PAST_TESTS3 = [["算015","算数",15,"2026-06-16",70],["理016","理科",1
   ["国022","国語",22,"2026-08-08",62],
   ["社016","社会",16,"2026-06-18",76],["社017","社会",17,"2026-07-02",71],["社018","社会",18,"2026-07-09",79],["社019","社会",19,"2026-07-16",82],
   ["社020","社会",20,"2026-07-23",74],["社021","社会",21,"2026-07-30",61],["社022","社会",22,"2026-08-06",68]];
-const KOJIN_MONTH3 = {
-  "2026-07": {course:"マスターコース", sum:496, rank:19, total:104.7, outOf:200, fuku:62.0, kokai:42.7,
-    subj:{国語:{avg:58.0, rank:14}, 算数:{avg:66.7, rank:21}, 理科:{avg:61.0, rank:16}, 社会:{avg:73.5, rank:20}}, soc:{fuku:73.5, kokai:20.0, total:93.5, rank:25}},
-  "2026-08": {course:"マスターコース", sum:882, rank:15, total:105.1, outOf:200, fuku:67.8, kokai:37.3,
-    subj:{国語:{avg:65.5, rank:17}, 算数:{avg:52.3, rank:17}, 理科:{avg:82.2, rank:12}, 社会:{avg:72.8, rank:19}}, soc:{fuku:72.8, kokai:53.0, total:125.8, rank:17}}};
 /* 平均点：成績個人票の一番下の「平均」の行（クラス全体の平均） */
 const AVG_OFFICIAL = {"算015":77.4,"理016":65.1,"国015":57.4,"算016":80.0,"国016":51.9,"算017":65.8,"理017":73.8,"国017":71.7,
   "算018":69.1,"理018":79.6,"国018":63.4,"算019":64.8,"理019":88.1,"国019":59.8,"理020":78.8,"国020":67.7,"算021":51.2,"理021":81.3,
@@ -1882,9 +1890,6 @@ const AVG_OFFICIAL = {"算015":77.4,"理016":65.1,"国015":57.4,"算016":80.0,"�
   "社023":75.0,"社024":77.4,"社025":80.6};
 const KOJIN_ID3 = "kojin-2026-07-08", AVG_ID2 = "kojin-avg-official";
 
-const KOJIN_MONTH2 = {"2026-09": {subj:{社会:{avg:75.3, rank:16}}, soc:{fuku:75.3, kokai:46.0, total:121.3, rank:24}}};
-const KOJIN_MONTH = {"2026-09": {course:"マスターコース", sum:633, rank:19, total:98.6, outOf:200, fuku:63.3, kokai:35.3,
-  subj:{国語:{avg:45.0, rank:21}, 算数:{avg:61.2, rank:24}, 理科:{avg:79.0, rank:16}}}};
 const mkRevUnits = () => DATA.units.concat(PAST_TESTS.concat(PAST_TESTS2, PAST_TESTS3).filter(p => !DATA.units.some(u => u.key === p[0]))
   .map(p => ({key:p[0], subject:p[1], lec:p[2], test:p[3], name:PAST_NAMES[p[0]] || "復習テスト", past:true})));
 let REVUNITS = mkRevUnits();
@@ -1901,19 +1906,29 @@ const RESULTS_ID3 = "results-2026-11-14-all";
 const RESULTS_ALL = {"理034":[93,86.1],"社034":[41,73.5],"算032":[35,58.4],"国032":[52,52.1],"理033":[56,88.5],"社033":[76,80.8],"社032":[85,80.8],"理032":[51,66.4],"算031":[80,81.3],"国031":[78,66.1],"社031":[57,84.7],"理031":[82,81.2],"算030":[60,77.6],"国030":[42,58.9],"社030":[90,84.1],"理030":[76,86.4],"国029":[50,63.3],"社029":[78,74.6],"理029":[90,83.4],"算029":[80,79.4],"国028":[42,44.7],"国026":[40,57.1],"社026":[82,78.0],"理026":[61,80.9],"算027":[60,73.8],"国025":[34,69.4],"社025":[81,80.6],"理025":[85,77.4],"算026":[70,71.5],"算025":[68,80.3],"社024":[74,77.4],"理024":[81,83.1],"算024":[60,79.0],"国023":[56,59.8],"社023":[71,75.0],"理023":[71,82.5],"算023":[48,67.0],"国022":[62,71.6],"理022":[76,74.0],"社022":[68,79.2],"算022":[35,55.0],"社021":[61,79.9],"理021":[62,81.3],"算021":[39,51.2],"国020":[84,67.7],"社020":[74,80.0],"理020":[91,78.8],"国019":[60,60.6],"社019":[82,82.6],"理019":[92,88.4],"算019":[55,65.4],"国018":[56,64.2],"社018":[79,77.9],"理018":[90,81.0],"算018":[80,71.7],"国017":[66,71.7],"社017":[71,77.0],"理017":[59,73.8],"算017":[50,65.8],"国016":[54,51.9],"算016":[80,80.0],"国015":[54,57.4],"社016":[76,81.6],"理016":[63,65.1],"算015":[70,77.4],"国014":[52,48.3],"社015":[88,73.3],"理015":[38,62.9],"算014":[60,75.0],"国013":[60,67.5],"社014":[78,76.6],"理014":[57,72.3],"算013":[65,64.3],"国012":[62,67.7],"理013":[37,80.6],"社013":[79,75.9],"算012":[76,70.3],"算011":[75,79.8],"国011":[61,61.1],"社012":[82,80.9],"理012":[39,77.9],"算010":[60,66.7],"国010":[90,84.1],"理011":[83,80.3],"社011":[47,81.7],"国009":[48,62.7],"社010":[57,74.0],"理010":[78,90.4],"算009":[84,84.0],"国008":[68,70.6],"社009":[53,79.4],"理009":[76,87.0],"算008":[72,75.2],"国007":[68,73.7],"算007":[70,82.2],"算006":[65,73.5],"国005":[70,74.0],"社006":[91,78.6],"理006":[91,90.7],"算005":[84,76.8],"国004":[86,72.4],"社005":[83,79.4],"理005":[90,73.9],"算004":[85,82.6],"国003":[80,75.1],"理004":[70,78.9],"社004":[77,78.1],"算003":[80,86.3],"社003":[80,81.5],"理003":[95,87.3],"算002":[80,82.3],"国002":[44,66.3],"社002":[83,82.8],"理002":[90,81.8],"算001":[75,89.2],"国001":[34,55.6],"理001":[64,83.1],"社001":[100,94.0]};   // 浜学園マイページ「結果一覧」1〜7ページ（118回分）の得点・クラス平均
 /* 浜学園のマイページに結果がない回（休みの週などでテストがなかった）。記録の一覧から外す */
 const NO_TEST = new Set(["理027","社027","国027","算028","理028","社028"]);
+/* 確報をシートの値で固定する。速報（本人入力）より必ず確報が勝つ。変更があったら true */
+function applyFixed(){
+  if (!REVFIXED || !SCORES.review) return false;
+  let ch = false;
+  Object.keys(REVFIXED).forEach(k => {
+    const f = REVFIXED[k]; if (f == null || f.score == null) return;
+    const u = REVUNITS.find(x => x.key === k), o = SCORES.review[k] || {};
+    if (o.fixed === "sheet" && o.score === f.score && !o.src) return;
+    const n = {...o, score: f.score, fixed: "sheet", at: o.at || (u && u.test) || TODAY}; delete n.src;
+    SCORES.review[k] = n; ch = true;
+  });
+  return ch;
+}
 function importPast(){
   let changed = false;
-  const batch = (id, tests, month) => {
+  const batch = (id, tests) => {
     if ((SCORES.imports || []).includes(id)) return;
-    tests.forEach(p => { if (!SCORES.review[p[0]]) SCORES.review[p[0]] = {score:p[4], at:p[3]}; });
-    const cur = SCORES.month || {}; const out = {...cur};
-    Object.keys(month).forEach(k => { const o = cur[k] || {}, n = month[k]; out[k] = {...n, ...o, subj: {...(n.subj || {}), ...(o.subj || {})}}; });
-    SCORES.month = out;
+    tests.forEach(p => { if (!SCORES.review[p[0]]) SCORES.review[p[0]] = {score:p[4], at:p[3], fixed:"app"}; });
     SCORES.imports = [...(SCORES.imports || []), id]; changed = true;
   };
-  batch(KOJIN_ID, PAST_TESTS, KOJIN_MONTH);
-  batch(KOJIN_ID2, PAST_TESTS2, KOJIN_MONTH2);
-  batch(KOJIN_ID3, PAST_TESTS3, KOJIN_MONTH3);
+  batch(KOJIN_ID, PAST_TESTS);
+  batch(KOJIN_ID2, PAST_TESTS2);
+  batch(KOJIN_ID3, PAST_TESTS3);
   if (!(SCORES.imports || []).includes(AVG_ID)){
     Object.keys(AVG_SEEN).forEach(k => { const r = SCORES.review[k]; if (r && r.avg == null){ r.avg = AVG_SEEN[k][0]; r.avgN = AVG_SEEN[k][1]; } });
     SCORES.imports = [...(SCORES.imports || []), AVG_ID]; changed = true;
@@ -1927,7 +1942,7 @@ function importPast(){
     Object.keys(RESULTS_1028).forEach(k => {
       const u = REVUNITS.find(x => x.key === k);
       const o = SCORES.review[k] || {};
-      const n = {...o, score: RESULTS_1028[k][0], avg: RESULTS_1028[k][1], at: o.at || (u && u.test) || undefined};
+      const n = {...o, score: RESULTS_1028[k][0], avg: RESULTS_1028[k][1], at: o.at || (u && u.test) || undefined, fixed: "app"};
       delete n.avgN; delete n.src;
       SCORES.review[k] = n;
     });
@@ -1936,7 +1951,7 @@ function importPast(){
   if (!(SCORES.imports || []).includes(RESULTS_ID2)){
     Object.keys(RESULTS_1114).forEach(k => {
       const u = REVUNITS.find(x => x.key === k), o = SCORES.review[k] || {};
-      const n = {...o, score: RESULTS_1114[k][0], avg: RESULTS_1114[k][1], at: o.at || (u && u.test) || undefined};
+      const n = {...o, score: RESULTS_1114[k][0], avg: RESULTS_1114[k][1], at: o.at || (u && u.test) || undefined, fixed: "app"};
       delete n.avgN; delete n.src;
       SCORES.review[k] = n;
     });
@@ -1945,7 +1960,7 @@ function importPast(){
   if (!(SCORES.imports || []).includes(RESULTS_ID3)){
     Object.keys(RESULTS_ALL).forEach(k => {
       const u = REVUNITS.find(x => x.key === k), o = SCORES.review[k] || {};
-      const n = {...o, score: RESULTS_ALL[k][0], avg: RESULTS_ALL[k][1], at: o.at || (u && u.test) || undefined};
+      const n = {...o, score: RESULTS_ALL[k][0], avg: RESULTS_ALL[k][1], at: o.at || (u && u.test) || undefined, fixed: "app"};
       if (n.at === undefined) delete n.at;
       delete n.avgN; delete n.src;
       SCORES.review[k] = n;
@@ -3153,24 +3168,33 @@ function scoreRow(u, kid){
     const diffTxt = o => (o.score != null && o.avg != null) ? `平均点より ${o.score - o.avg >= 0 ? "+" : ""}${Math.round((o.score - o.avg) * 10) / 10} 点` : "";
     row.innerHTML = `<div style="min-width:0">
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="mini s-${u.subject}" style="color:var(--s);background:var(--s-bg)">${u.subject}</span>
-        <b style="font-size:13.5px">No.${u.lec} ${esc(uname(u))}</b>${s.src === "本人" ? `<span class="chip">本人が入力（未確認）</span>` : ""}${SCORES.skip && SCORES.skip[u.key] && (s.score == null || s.avg == null) ? `<span class="chip redo">本人が忘れた・あとで入力</span>` : ""}</div>
+        <b style="font-size:13.5px">No.${u.lec} ${esc(uname(u))}</b>${s.fixed ? `<span class="chip good" title="${s.fixed === "sheet" ? "スプレッドシートで確報に固定" : "マイページから取り込み"}">確報</span>` : s.score != null ? `<span class="chip redo">速報${s.src === "本人" ? "（本人が入力・未確認）" : ""}</span>` : ""}${SCORES.skip && SCORES.skip[u.key] && (s.score == null || s.avg == null) ? `<span class="chip redo">本人が忘れた・あとで入力</span>` : ""}</div>
         <div class="note">テスト ${fmtMD(u.test)}　宿題 ${st.done}/${st.total}個　間違え 計${st.wrong}問${st.sec ? `　かかった時間 ${fmtMin(Math.round(st.sec/60))}` : ""}</div></div>
       <div class="score-in3">
-        <label>点数<input type="number" inputmode="numeric" min="0" max="100" data-f="score" aria-label="${esc(u.subject)} No.${u.lec} の点数" value="${s.score ?? ""}"></label>
-        <label>平均点<input type="number" inputmode="decimal" min="0" max="100" step="0.1" data-f="avg" aria-label="${esc(u.subject)} No.${u.lec} の平均点" value="${s.avg ?? ""}"></label></div>
+        <label>点数<input type="number" inputmode="numeric" min="0" max="100" data-f="score" aria-label="${esc(u.subject)} No.${u.lec} の点数" value="${s.score ?? ""}"${s.fixed ? " disabled" : ""}></label>
+        <label>平均点<input type="number" inputmode="decimal" min="0" max="100" step="0.1" data-f="avg" aria-label="${esc(u.subject)} No.${u.lec} の平均点" value="${s.avg ?? ""}"${s.fixed ? " disabled" : ""}></label></div>
       <div class="note" data-diff>${diffTxt(s)}</div>`;
-    if (s.src === "本人"){
+    if (s.fixed){
+      const nt = el("div","note", s.fixed === "sheet" ? "確報（固定）：直すときはスプレッドシート「復習テスト記録」の点数と区分で直します" : "確報（固定）：マイページから取り込んだ点数です"); row.appendChild(nt);
+      if (s.fixed === "app"){
+        const un = el("button","btn ghost sm","確報を解除して直す（親）"); un.type = "button"; un.style.justifySelf = "start";
+        un.onclick = () => openPin(() => { const r = SCORES.review[u.key]; if (r){ delete r.fixed; saveScores(); toast("解除しました（速報になります）"); } });
+        row.appendChild(un);
+      }
+    }
+    if (s.src === "本人" && !s.fixed){
       const ok = el("button","btn primary sm","確認済みにする（親）"); ok.type = "button"; ok.style.cssText = "justify-self:start;margin-top:6px";
       ok.onclick = () => openPin(() => { const r = SCORES.review[u.key]; if (r){ delete r.src; saveScores(); toast("確認済みにしました"); } });
       row.appendChild(ok);
     }
-    if (SCORES.review[u.key]){
+    if (SCORES.review[u.key] && !s.fixed){
       const del = el("button","btn ghost sm","この記録を消す"); del.type = "button"; del.style.justifySelf = "start";
       del.onclick = async () => { if (!await ask(`${u.subject} No.${u.lec} の点数の記録を消しますか？`, "消す")) return;
         delete SCORES.review[u.key]; saveScores(); toast("消しました"); };
       row.appendChild(del);
     }
     row.querySelectorAll("input").forEach(inp => inp.onchange = () => {
+      if ((SCORES.review[u.key] || {}).fixed) return;      // 確報は速報（入力）で上書きしない
       const g = f => { const v = row.querySelector(`[data-f=${f}]`).value; return v === "" ? null : Number(v); };
       const clamp = (v, lo, hi) => v == null ? null : Math.max(lo, Math.min(hi, v));
       const o = {score: clamp(g("score"),0,100), avg: clamp(g("avg"),0,100), dev: (SCORES.review[u.key] || {}).dev ?? null};   // 偏差値は画面に出さないが、記録は消さずに残す
@@ -3397,15 +3421,16 @@ function renderReview(){
 
   renderImportCard();
   // 月の成績個人票
-  const mm = SCORES.month || {}, mk2 = Object.keys(mm).sort().reverse();
+  const mm = MONTH_SHEET || SCORES.month || {}, mk2 = Object.keys(mm).sort().reverse().slice(0, 3);   // シートの数字を参照し、直近3か月だけ出す
   document.getElementById("rvMonth").hidden = !mk2.length;
+  const monthN = m => { const n = m.n || {}; return {all:n.all || 0, 国語:n.all || 0, 算数:n.all || 0, 理科:n.all || 0, 社会:n.soc || 0, soc:n.soc || 0}; };
   const rbar = (rank, n) => `<span class="rkbar" title="${rank}位／${n}人以上"><i style="left:${n > 1 ? Math.min(100, (rank - 1) / (n - 1) * 100) : 0}%"></i></span>`;
-  document.getElementById("rvMonthBody").innerHTML = mk2.map(k => { const m = mm[k], [y, mo] = k.split("-"), all = RV_SUBJ === "全部", N = MONTH_N[k] || {};
+  document.getElementById("rvMonthBody").innerHTML = mk2.map(k => { const m = mm[k], [y, mo] = k.split("-"), all = RV_SUBJ === "全部", N = monthN(m);
     const subjRows = ["算数","国語","理科","社会"].filter(sj => m.subj && m.subj[sj] && (all || sj === RV_SUBJ)).map(sj => { const n = N[sj] || N.all || 0;
       return `<tr><td><b style="color:var(${SUBJ_VAR[sj]})">${sj}</b></td><td class="n">${m.subj[sj].avg}</td><td class="n">${m.subj[sj].rank != null ? `${m.subj[sj].rank}位${n ? `<span class="note">／${n}人以上</span>` : ""}${n ? rbar(m.subj[sj].rank, n) : ""}` : "<span class=\"note\">順位なし</span>"}</td></tr>`; }).join("");
     return `<div style="margin-bottom:12px"><b>${y}年${+mo}月度　${esc(m.course || "")}</b>${rankGapHTML(m, all ? "all" : RV_SUBJ)}
       <table class="rtable" style="margin-top:8px"><thead><tr><th>教科</th><th class="n">復習テスト平均</th><th class="n">教科の順位</th></tr></thead><tbody>${subjRows}</tbody></table>${
-        m.soc && (all || RV_SUBJ === "社会") ? `<div class="note" style="margin-top:6px">社会（別の個人票）：総合順位 ${m.soc.rank != null ? m.soc.rank + "位／" + (N.soc || "?") + "人以上" : "なし"}　総計 ${m.soc.total}／${m.outOf}点（復習テスト平均 ${m.soc.fuku}＋公開テスト ${m.soc.kokai}）${N.soc ? rbar(m.soc.rank, N.soc) : ""}</div>` : ""}</div>`; }).join("");
+        m.soc && (all || RV_SUBJ === "社会") ? `<div class="note" style="margin-top:6px">社会（別の個人票）：総合順位 ${m.soc.rank != null ? m.soc.rank + "位／" + (N.soc || "?") + "人以上" : "なし"}　総計 ${m.soc.total}／${m.outOf}点（復習テスト平均 ${m.soc.fuku}＋公開テスト ${m.soc.kokai}）${N.soc && m.soc.rank != null ? rbar(m.soc.rank, N.soc) : ""}</div>` : ""}</div>`; }).join("");
   // 記録（入力・修正）
   if (!RV_KEEP){
     const all = REVUNITS.filter(u => u.test <= TODAY && on(u) && !(NO_TEST.has(u.key) && !(SCORES.review[u.key] && SCORES.review[u.key].score != null))).sort((a,b) => b.test.localeCompare(a.test) || SUBJ_ORDER[a.subject]-SUBJ_ORDER[b.subject]);
