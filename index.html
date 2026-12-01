@@ -741,6 +741,17 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 .sess-tag{font-size:11.5px; font-weight:800; color:var(--ink-2); background:var(--card-2); border-radius:999px; padding:3px 10px; align-self:center}
 .sess-end{border:1.5px solid var(--line-2); background:var(--card); color:var(--ink); border-radius:999px; padding:5px 13px; font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; align-self:center}
 .sess-end[hidden],.sess-tag[hidden]{display:none}
+/* v121: スマホ幅でヘッダーの文字・ボタンが途中で改行されないようにする */
+.brand{flex-wrap:nowrap; min-width:0}
+.brand b,.brand span,.refresh,.sess-tag,.sess-end{white-space:nowrap; flex:0 0 auto}
+@media (max-width:560px){
+  .topbar-in{padding:8px 10px; gap:8px}
+  .brand{gap:clamp(4px,1.4vw,7px)}
+  .brand b{font-size:clamp(14px,4.3vw,17px)}
+  .brand span{font-size:clamp(9.5px,2.6vw,11px); letter-spacing:.02em}
+  .refresh,.sess-end{padding:4px clamp(7px,2.4vw,11px); font-size:clamp(11px,3.1vw,12.5px)}
+  .sess-tag{padding:3px clamp(6px,2vw,9px); font-size:clamp(10.5px,3vw,11.5px)}
+}
 .dl-sit{background:var(--card-2); border-radius:12px; padding:10px 12px; margin:0 0 12px; font-size:13.5px}
 .sess-day{border-top:1px solid var(--line); padding:8px 0; font-size:13.5px}
 .sess-day summary{cursor:pointer; line-height:1.7}
@@ -776,7 +787,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v120</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v121</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
