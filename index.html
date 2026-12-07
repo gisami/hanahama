@@ -755,6 +755,8 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 .dl-sit{background:var(--card-2); border-radius:12px; padding:10px 12px; margin:0 0 12px; font-size:13.5px}
 .sess-day{border-top:1px solid var(--line); padding:8px 0; font-size:13.5px}
 .sess-day summary{cursor:pointer; line-height:1.7}
+.sw-row{display:grid; grid-template-columns:22px minmax(0,1fr) 112px; gap:8px; align-items:center; font-size:13px; margin:6px 0}
+.sw-row>b{text-align:right; font-size:12px}
 .sess-week{font-weight:800; font-size:14px; margin-bottom:6px}
 .sess-bar{display:flex; height:12px; border-radius:6px; overflow:hidden; margin:8px 0 4px; background:var(--card-2)}
 .sess-bar i{display:block; height:100%}
@@ -787,7 +789,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v121</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v122</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -3656,6 +3658,17 @@ const cancelsIn = (from, to) => {
   return out;
 };
 
+/* 家族ふり返り用：その週（月〜日）の「座っていた時間」と「解いていた時間（宿題）」 */
+function sessWeek(mon, sun){
+  try {
+    sessWatch(mon.slice(0, 7)); sessWatch(sun.slice(0, 7));
+    const l = sessAll().filter(r => r.d >= mon && r.d <= sun);
+    const days = Array.from({length: 7}, (_, i) => ({d: addDays(mon, i), tot: 0, hw: 0, br: 0, ot: 0}));
+    l.forEach(r => { const o = days[diffDays(mon, r.d)]; if (!o) return; o.tot += r.tot || 0; o.hw += r.hw || 0; o.br += r.br || 0; o.ot += r.ot || 0; });
+    const sm = k => days.reduce((a, o) => a + o[k], 0);
+    return {n: l.length, days, tot: sm("tot"), hw: sm("hw"), br: sm("br"), ot: sm("ot"), auto: l.some(r => r.how && String(r.how).startsWith("自動"))};
+  } catch { return null; }
+}
 let WK_OFF = 0, WK_TEXT = "";
 function renderWeekSummary(){
   const body = document.getElementById("wkBody"); if (!body) return;
@@ -3708,6 +3721,17 @@ function renderWeekSummary(){
     ${tile(`${wrong}<small>問</small>${delta(wrong, prev.wrong, false)}`, "間違えた問題")}
     ${tile(cur.avg != null ? `${cur.avg}<small>点</small>${delta(cur.avg, prev.avg)}` : "—", "復習テストの平均")}</div>`;
 
+  const SW = sessWeek(mon, sun);
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  if (SW && SW.n){
+    const mx = Math.max(1, ...SW.days.map(o => o.tot));
+    h += `<div class="wkh">座っていた時間と、解いていた時間</div>
+      <div class="tiles">${tile(fmtT(SW.tot), "座っていた時間")}${tile(fmtT(SW.hw), "解いていた時間（宿題）")}${tile(`${pct(SW.hw, SW.tot)}<small>%</small>`, "座っていた時間のうち、解いていた割合")}</div>
+      <div class="note" style="color:var(--ink)">差 ${fmtT(SW.tot - SW.hw)}（休憩 ${fmtT(SW.br)}・その他 ${fmtT(SW.ot)}）${SW.auto ? "　※自動終了あり" : ""}</div>`
+      + SW.days.map(o => `<div class="sw-row"><span>${dlab[parse(o.d).getDay()]}</span><div><div class="sess-bar" style="margin:0;width:${o.tot / mx * 100}%"><i style="width:${pct(o.hw, o.tot)}%;background:var(--good)"></i><i style="width:${pct(o.br, o.tot)}%;background:#E8A23D"></i><i style="width:${pct(o.ot, o.tot)}%;background:var(--line-2)"></i></div></div><b>${o.tot ? `座${mins(o.tot)}・解${mins(o.hw)}` : "—"}</b></div>`).join("")
+      + `<div class="sess-leg"><span style="--c:var(--good)">解いていた（宿題）</span><span style="--c:#E8A23D">休憩</span><span style="--c:var(--line-2)">その他</span></div>`;
+  } else h += `<div class="wkh">座っていた時間と、解いていた時間</div><div class="note">この週は、勉強セッションの記録がありません（入口の「勉強を始める」から始めると出ます）。</div>`;
+
   h += `<div class="wkh">曜日ごとの勉強時間（できた個数）</div>` + days.map(d => `<div class="rbar"><span>${dlab[parse(d.d).getDay()]} ${d.n}個</span><div><span style="width:${d.sec / maxSec * 100}%"></span></div><b>${d.sec ? mins(d.sec) : "—"}</b></div>`).join("");
   h += `<div class="sj-line">${["算数","国語","理科","社会"].map(x => `<span class="s-${x}"><i class="subj">${x}</i>${subj[x].n}個・${subj[x].sec ? mins(subj[x].sec) : "—"}</span>`).join("")}</div>`;
 
@@ -3756,6 +3780,11 @@ function renderWeekSummary(){
     L.push(`・計った勉強時間：${fmtT(totSec)}`);
     L.push(`・間違えた問題：${wrong}問${prev.wrong != null ? `（前の週 ${prev.wrong}問）` : ""}`);
     if (cur.avg != null) L.push(`・復習テストの平均：${cur.avg}点${dd(cur.avg, prev.avg, "点")}`);
+    L.push("", "■ 座っていた時間と、解いていた時間");
+    if (SW && SW.n){
+      L.push(`・座っていた時間：${fmtT(SW.tot)}`, `・解いていた時間（宿題）：${fmtT(SW.hw)}（座っていた時間の ${pct(SW.hw, SW.tot)}%）`, `・差：${fmtT(SW.tot - SW.hw)}（休憩 ${fmtT(SW.br)}・その他 ${fmtT(SW.ot)}）${SW.auto ? "※自動終了あり" : ""}`);
+      SW.days.forEach(o => { if (o.tot) L.push(`・${dlab[parse(o.d).getDay()]}曜 座っていた ${mins(o.tot)} ／ 解いていた ${mins(o.hw)}`); });
+    } else L.push("・この週は記録なし");
     L.push("", "■ 曜日ごと（できた個数・勉強時間）");
     days.forEach(d => L.push(`・${dlab[parse(d.d).getDay()]}曜 ${d.n}個 ／ ${d.sec ? mins(d.sec) : "—"}`));
     L.push("", "■ 教科ごと");
@@ -4665,7 +4694,7 @@ function sessMonth(rec){ return rec.d.slice(0, 7); }
 const S_DOCS = {}, S_WATCH = {};
 function sessWatch(m){
   if (!DB || S_WATCH[m]) return; S_WATCH[m] = 1;
-  try { DB.doc("sess/" + m).onSnapshot(s => { if (s.exists){ S_DOCS[m] = (s.data() || {}).list || []; try { renderSessCard(); renderDayLog(); } catch {} } }); } catch {}
+  try { DB.doc("sess/" + m).onSnapshot(s => { if (s.exists){ S_DOCS[m] = (s.data() || {}).list || []; try { renderSessCard(); renderDayLog(); renderWeekSummary(); } catch {} } }); } catch {}
 }
 function sessAll(){   // 保存済み＋未送信＋いま進行中の記録を、IDで重ねる
   const mp = {};
