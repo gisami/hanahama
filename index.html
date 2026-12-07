@@ -768,6 +768,11 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 /* 休憩（ホームの「今日の宿題をやろう」の枠の右上） */
 .hero{position:relative}
+.wgoal{grid-column:1/-1; background:#FFF6DC; border:3px solid var(--gold,#E8A23D); border-radius:16px; padding:10px 16px 12px}
+.wgoal small{display:block; font-size:13px; font-weight:800; color:#8A4B0F}
+.wgoal b{display:block; margin-top:2px; font-family:var(--font-round); font-weight:900; font-size:26px; line-height:1.4; color:#3B2F3A; white-space:pre-wrap; overflow-wrap:anywhere}
+.wgoal[hidden]{display:none}
+.goalcard textarea{width:100%; font-family:inherit; font-size:15px; padding:8px 10px; border-radius:9px; border:1px solid var(--line-2); box-sizing:border-box}
 .hero-main h1{padding-right:66px}
 .break-btn{position:absolute; top:10px; right:12px; border:1px solid var(--line-2); background:var(--paper); color:var(--ink); font-family:var(--font-round);
   font-weight:800; font-size:13px; border-radius:999px; padding:7px 12px; cursor:pointer}
@@ -789,7 +794,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v122</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v123</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -825,6 +830,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
       <div class="hero-meta" id="heroMeta"></div>
       <div class="weekstrip" id="weekStrip"></div>
     </div>
+    <div class="wgoal" id="weekGoal" hidden></div>
   </section>
 
   <div id="catchup"></div>
@@ -869,6 +875,10 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
     <div id="sessBody"></div></section>
   <section class="rvcard wk-green" id="wkSum"><details id="wkDet"><summary><h3 style="display:inline">日曜の家族ふり返り（週のまとめ）</h3></summary>
     <div class="wknav" style="margin-top:10px"><button class="btn ghost sm" id="wkPrev" type="button">◀ 前の週</button><b id="wkLabel" style="font-size:13px"></b><button class="btn ghost sm" id="wkNext" type="button">次の週 ▶</button></div>
+    <div class="goalcard" id="goalCard" style="margin-top:12px"><div class="wkh" id="goalLabel" style="margin-top:0">来週の目標</div>
+      <textarea id="goalText" rows="2" maxlength="80" placeholder="ふり返ったことをもとに、来週の目標を一つ（80字まで）"></textarea>
+      <div class="judge-row" style="margin-top:6px"><button class="btn primary sm" id="goalSave" type="button">保存する</button><span class="note" id="goalNote" style="margin-left:8px"></span></div>
+      <div class="note">保存すると、その週の月曜から日曜まで、ホーム画面に「今週の目標」として大きく出ます。</div></div>
     <div id="wkBody"></div>
     <div id="effortCard" style="margin-top:16px"><div class="wkh">がんばりと点数のつながり</div><div id="effortBody"></div></div>
     <div id="usageCard" style="margin-top:16px"><div class="wkh">アプリの使い方チェック（この週）</div><div id="usageBody"></div></div>
@@ -1597,6 +1607,7 @@ async function boot(){
   if (local.offdays) OFFDAYS = local.offdays;
   if (local.start) START = local.start;
   if (local.scores) SCORES = {review:{}, pub:{}, ...local.scores};
+  if (local.goals) GOALS = local.goals;
   if (importPast()){ const o = lsRead(); o.scores = SCORES; lsWrite(o); }
   render();
   openInitialTab();
@@ -1631,6 +1642,11 @@ async function boot(){
     const d = snap.exists ? (snap.data() || {}) : {};
     REVFIXED = d.scores && Object.keys(d.scores).length ? d.scores : null;
     if (SCORES_READY && applyFixed()) saveScores(); else render();
+  }, e => console.warn(e));
+  DB.doc("goal/weekly").onSnapshot(snap => {
+    const d = snap.exists ? (snap.data() || {}) : {};
+    if (d.weeks) GOALS = d.weeks;
+    try { renderWeekGoal(); renderGoalInput(); } catch {}
   }, e => console.warn(e));
   DB.doc("month/sheet").onSnapshot(snap => {
     const d = snap.exists ? (snap.data() || {}) : {};
@@ -3669,6 +3685,38 @@ function sessWeek(mon, sun){
     return {n: l.length, days, tot: sm("tot"), hw: sm("hw"), br: sm("br"), ot: sm("ot"), auto: l.some(r => r.how && String(r.how).startsWith("自動"))};
   } catch { return null; }
 }
+/* 今週の目標：doc「goal/weekly」＝ {weeks: {"月曜の日付": {text, at}}}。家族ふり返りで「来週の目標」を保存し、その週（月〜日）のホームに出す */
+let GOALS = {};
+const mondayOf = d => addDays(d, -((parse(d).getDay() + 6) % 7));
+function goalOf(mon){ const g = GOALS[mon]; return g && g.text ? g.text : ""; }
+async function saveGoal(mon, text){
+  text = String(text || "").trim().slice(0, 80);
+  if (text) GOALS[mon] = {text, at: new Date().toISOString()}; else delete GOALS[mon];
+  const keep = Object.keys(GOALS).sort().slice(-26), weeks = {}; keep.forEach(k => { weeks[k] = GOALS[k]; }); GOALS = weeks;
+  renderWeekGoal(); renderGoalInput(true);
+  if (DB){
+    try { await DB.doc("goal/weekly").set({weeks: GOALS, at: new Date().toISOString()}); toast(text ? "目標を保存しました" : "目標を消しました"); }
+    catch(e){ console.warn("goal save failed", e?.code); toast("保存できませんでした"); }
+  } else { const o = lsRead(); o.goals = GOALS; lsWrite(o); toast(text ? "目標を保存しました" : "目標を消しました"); }
+}
+function renderWeekGoal(){   // ホーム：今週の目標（なければ出さない）
+  const el = document.getElementById("weekGoal"); if (!el) return;
+  const t = goalOf(mondayOf(TODAY));
+  el.hidden = !t;
+  el.innerHTML = t ? `<small>🎯 今週の目標</small><b>${esc(t)}</b>` : "";
+}
+function renderGoalInput(force){   // 家族ふり返り：見ている週の「次の週」の目標を入れる欄
+  const ta = document.getElementById("goalText"); if (!ta) return;
+  const mon = addDays(mondayOf(TODAY), -7 * WK_OFF), next = addDays(mon, 7);
+  const tag = WK_OFF === 0 ? "来週" : `${fmtMD(next)}の週`;
+  document.getElementById("goalLabel").textContent = `${tag}の目標（${fmtMD(next)}（月）〜${fmtMD(addDays(next, 6))}（日））`;
+  if (force || ta.dataset.mon !== next || (document.activeElement !== ta && ta.value === (ta.dataset.saved || ""))){
+    ta.value = goalOf(next); ta.dataset.saved = ta.value;
+  }
+  ta.dataset.mon = next;
+  document.getElementById("goalNote").textContent = goalOf(next) ? "保存ずみ" : "まだ決めていません";
+  document.getElementById("goalSave").onclick = () => saveGoal(next, ta.value).then(() => { ta.dataset.saved = ta.value = goalOf(next); });
+}
 let WK_OFF = 0, WK_TEXT = "";
 function renderWeekSummary(){
   const body = document.getElementById("wkBody"); if (!body) return;
@@ -3677,6 +3725,7 @@ function renderWeekSummary(){
   document.getElementById("wkNext").disabled = WK_OFF === 0;
   document.getElementById("wkPrev").onclick = () => { WK_OFF++; renderWeekSummary(); };
   document.getElementById("wkNext").onclick = () => { if (WK_OFF > 0){ WK_OFF--; renderWeekSummary(); } };
+  renderGoalInput();
   const wd = document.getElementById("wkDet");
   if (wd && !renderWeekSummary.init){ renderWeekSummary.init = true; wd.open = parse(REAL_TODAY).getDay() === 0; }   // 日曜だけ開いておく
   const inW = d => d && d >= mon && d <= sun;
@@ -3775,6 +3824,7 @@ function renderWeekSummary(){
     const L = [], bar = "━━━━━━━━━━━━";
     const dd = (x, y, unit = "") => (x == null || y == null) ? "" : `（前の週 ${y}${unit} → ${x - y >= 0 ? "+" : "−"}${Math.abs(x - y)}）`;
     L.push(`📘 週のまとめ ${fmtMD(mon)}（月）〜${fmtMD(sun)}（日）`, bar);
+    if (goalOf(addDays(mon, 7))) L.push(`🎯 ${WK_OFF === 0 ? "来週" : fmtMD(addDays(mon, 7)) + "の週"}の目標：${goalOf(addDays(mon, 7))}`);
     L.push("■ 今週のようす");
     L.push(`・できた宿題：${done}個（合格 ${pass}個）${prev.done != null ? `（前の週 ${prev.done}個）` : ""}`);
     L.push(`・計った勉強時間：${fmtT(totSec)}`);
@@ -4526,7 +4576,7 @@ function render(){
   if (OFFSET) bar.textContent = `見本表示：${fmtMD(TODAY)}（${OFFSET}日後）として表示しています。記録は変わりません。`;
   const plan = buildPlan();
   CATCH_N = plan.catchup.length;
-  renderDateBar(); renderToday(plan); renderMore(); renderTests(); renderCheck(plan); renderPlan(plan); renderReview(); updateBadge();
+  renderDateBar(); renderWeekGoal(); renderToday(plan); renderMore(); renderTests(); renderCheck(plan); renderPlan(plan); renderReview(); updateBadge();
   if (FOCUS_K && !document.getElementById("focus").hidden) renderFocus();
 }
 
