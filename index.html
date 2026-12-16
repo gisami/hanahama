@@ -1445,7 +1445,7 @@ async function saveTask(k, patch){
   const ms = GROUPS[k];
   if (ms && !patch.clear){
     const own = {}, rest = {};
-    Object.keys(patch).forEach(x => ((x === "run" || x === "setMin" || x === "setFor" || x === "aud" || x === "nos") ? own : rest)[x] = patch[x]);
+    Object.keys(patch).forEach(x => ((x === "run" || x === "setMin" || x === "setFor" || x === "aud" || x === "nos" || x === "timeup") ? own : rest)[x] = patch[x]);
     if (Object.keys(own).length) PROG[k] = {...(PROG[k] || {}), ...own};
     if (Object.keys(rest).length){
       const notDone = ms.filter(m => !(PROG[m.k]?.done));
@@ -2328,6 +2328,7 @@ function taskCard(t, opts = {}){
   else if (st.done && st.judge === "お直し") chips.push(`<span class="chip redo">${redoLabel(st.redo || 1)}</span>`);
   else if (st.done) chips.push(`<span class="chip redo">⏳ 丸つけ待ち${st.redo ? `（${redoLabel(st.redo)}を提出）` : "（まだ完了じゃないよ）"}</span>`);
   if (st.skip && !st.skip.ok) chips.push(`<span class="chip redo">やらない相談中</span>`);
+  if (PROG[t.k]?.timeup && !done) chips.push(`<span class="chip redo">⏰ ${MAX_MIN}分で止まった（おうちの人を呼ぼう）</span>`);
   if (typeof st.sec === "number") chips.push(`<span class="chip num">かかった ${fmtSec(st.sec)}</span>`);
   const wr = wrongOf(t.k);
   if (wr !== null) chips.push(`<span class="chip ${wr ? "redo" : "good"}">間違え ${wr}問</span>`);
@@ -3084,11 +3085,24 @@ function renderNoTools(plan){
     nl.appendChild(c);
   });
   ml.innerHTML = "";
+  TASKS.filter(t => PROG[t.k]?.timeup && !isDone(t.k) && !isRedo(t.k)).sort(sortTasks).forEach(t => {
+    const tu = PROG[t.k].timeup;
+    const c = el("div", `card s-${t.s}`);
+    c.style.cssText = "padding:10px 14px; border-left:9px solid var(--s); background:var(--redo-bg)";
+    c.innerHTML = `<div class="task-top"><span class="subj">${t.s}</span><span class="task-title">${taskTitle(t)}</span></div>
+      <div class="task-sub">${taskSub(t)}</div>
+      <div class="task-foot"><span class="chip redo">⏰ ${MAX_MIN}分たって自動で止まった${tu.no ? `（番号 ${fmtNo(tu.no)}）` : ""}</span></div>`;
+    const b = el("button","btn primary sm","できなかったけど終わり"); b.type = "button";
+    b.onclick = async () => { if (!await ask(`${taskTitle(t)}\n\n「できなかったけど終わり」にしますか？（丸つけ待ちに入ります）`, "終わりにする")) return;
+      saveTask(t.k, {done: tu.d || TODAY, doneAt: tu.at || Date.now(), skip: null, judge: null, reason: null, timeup: null, aud: [...(PROG[t.k]?.aud || []), {t: Date.now(), e: "timeup", by: "親"}].slice(-30)}); };
+    const row = el("div","judge-row"); row.appendChild(b); c.appendChild(row);
+    ml.appendChild(c);
+  });
   const pool = [...(plan.byDate[TODAY] || []).flatMap(g => g.tasks), ...plan.catchup];
   const seen = new Set();
   const undone = pool.filter(t => { if (seen.has(t.k)) return false; seen.add(t.k); return !isDone(t.k) && !isRedo(t.k) && !(taskState(t.k)?.skip?.ok); })
     .filter(t => !qs || taskTitle(t).includes(qs) || String(t.s).includes(qs));
-  if (!undone.length) ml.appendChild(el("div","empty","今日と積み残しで、まだの宿題はありません。"));
+  if (!undone.length && !ml.children.length) ml.appendChild(el("div","empty","今日と積み残しで、まだの宿題はありません。"));
   undone.sort(sortTasks).forEach(t => {
     const c = el("div", `card s-${t.s}`);
     c.style.cssText = "padding:10px 14px; border-left:9px solid var(--s)";
@@ -4110,7 +4124,7 @@ async function startTimer(k){
     await saveTask(k, {nos: [...(PROG[k]?.nos || []), {n: no, t: now, r: redoN(k) || 0}]});
     await showSerial(no, now);
   }
-  const patch = {run: {start: now, acc: 0, day: TODAY, t0: now, pz: 0, np: 0, pa: null, pl: [], ...(no ? {no} : {})}};
+  const patch = {timeup: null, run: {start: now, acc: 0, day: TODAY, t0: now, pz: 0, np: 0, pa: null, pl: [], ...(no ? {no} : {})}};
   patch.setMin = setMinOf(TASKMAP[k] || {k}); patch.setFor = redoN(k) || 0;   // 始めた時点の砂時計の分数を固定する（どの回のやり直しの分かも覚える）
   saveTask(k, patch); speak("スタート！ がんばろう！");
 }
@@ -4464,7 +4478,7 @@ function renderFocus(){
     const setM = FOCUS_END.set || setMinOf(t), over = FOCUS_END.sec > setM * 60;
     main = `<div class="fx-done"><b>${FOCUS_END.auto ? `⏰ この宿題にかけられる時間（${MAX_MIN}分）は終わりです` : "おつかれさま！"}</b>
         <div style="font-size:15px;margin-top:6px">かかった時間 <b style="display:inline;font-size:20px">${fmtSec(FOCUS_END.sec)}</b>（セット ${setM}分）</div>
-        <div class="note" style="margin-top:6px">${over ? "じっくりできたね。" : "いいペース！"}お家の人に丸つけしてもらおう。<br><b>合格をもらうまでは、まだ「完了」じゃないよ。</b></div></div>
+        <div class="note" style="margin-top:6px">${over ? "じっくりできたね。" : "いいペース！"}${FOCUS_END.auto ? "まだ「できた」にはなっていないよ。<br><b>おうちの人を呼んで、「できなかったけど終わり」にしてもらおう！</b>" : "お家の人に丸つけしてもらおう。<br><b>合格をもらうまでは、まだ「完了」じゃないよ。</b>"}</div></div>
       <button class="fx-btn resume" id="fxOk" type="button">閉じる</button>`;
   } else if (!r){
     main = clockCard(false, "「始める」をおすと時間を計ります") + `
@@ -4518,10 +4532,10 @@ function autoEnd(k, live){
   const rec = {d: dEnd, sec: MAX_SEC, set, t0: r.t0 || null, t1: tEnd, pz: Math.round(r.pz || 0), np: r.np || 0, pl: r.pl || [], auto: true};
   { const tk = TASKMAP[k], w = tk ? redoWrongs(tk) : 0; if (w > 0) rec.w = w; }
   if (FOCUS_K === k) FOCUS_END = {k, sec: MAX_SEC, set, auto: true};
-  saveTask(k, {done: dEnd, doneAt: tEnd, skip: null, judge: null, reason: null, sec: MAX_SEC, secLog: [...(st.secLog || []), rec], run: null, setMin: null, setFor: null})
+  saveTask(k, {timeup: {at: tEnd, d: dEnd, sec: MAX_SEC, no: r.no || null}, sec: MAX_SEC, secLog: [...(st.secLog || []), rec], run: null, setMin: null, setFor: null})   // 「できた」にはしない。お家の人が「できなかったけど終わり」にする
     .finally(() => AUTOING.delete(k));
   if (live){ whistle(3); speak(`この宿題にかけられる時間は終わりです。${MAX_MIN}分たったので、止めました。`); }
-  else toast(`${TASKMAP[k]?.mat || "宿題"}は ${MAX_MIN}分たっていたので、自動で終わりにしました`);
+  else toast(`${TASKMAP[k]?.mat || "宿題"}は ${MAX_MIN}分たっていたので、止めました。おうちの人を呼んでね`);
 }
 function tick(){
   const rk = runningKey(), rr = rk && runOf(rk);
