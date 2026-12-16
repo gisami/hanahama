@@ -65,6 +65,7 @@ button{font-family:inherit; font-size:inherit; color:inherit; cursor:pointer}
 .chip{display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700;
   padding:3px 9px; border-radius:999px; background:var(--card-2); color:var(--ink-2); white-space:nowrap}
 .chip.redo{background:var(--redo-bg); color:var(--redo-ink)}
+#serialModal{display:flex} #serialModal[hidden]{display:none}
 .chip.good{background:var(--good-bg); color:var(--good-ink)}
 .chip.crit{background:var(--crit-bg); color:var(--crit-ink)}
 .chip.must{background:var(--accent-soft); color:var(--accent)}
@@ -794,7 +795,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v123</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v124</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -929,6 +930,16 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
     <div class="note" style="margin:-2px 0 10px">「対象外にする」は予定から外します（見送り扱い・あとで戻せます）。「やったことにする」は、やった記録だけ付けて丸つけはしません。</div>
     <div id="cuList" class="stack"></div>
   </section>
+
+  <section id="noSec" style="margin-bottom:24px"><details class="fold" id="noFold" open><summary>番号を調べる／「できた」にする（ノートに書き忘れたとき・塾でやってきたとき）</summary>
+    <div class="fold-body">
+      <div class="note" style="margin-bottom:8px">番号は、娘さんの画面には出ません。書き忘れたときは、ここで調べて教えてください。</div>
+      <input id="noSearch" type="search" placeholder="番号（例：0123）や教材名で探す" autocomplete="off" style="width:100%; box-sizing:border-box; font-size:16px; padding:8px 10px; border:1.5px solid var(--line,#999); border-radius:10px; margin-bottom:10px">
+      <div id="noList" class="stack"></div>
+      <div class="eyebrow" style="margin-top:16px">「できた」にする（お家の人だけ）</div>
+      <div class="note" style="margin-bottom:8px">時間を計らずにやったとき・塾でやってきたとき。やったページを見せてもらってから押します。</div>
+      <div id="markList" class="stack"></div>
+    </div></details></section>
 
   <section id="auditSec" style="margin-bottom:24px"><details class="fold" id="auditFold" open><summary>時間の記録チェック（開始・終了の時刻／最近14日）</summary>
     <div class="fold-body"><div id="auditBody"></div></div></details></section>
@@ -1126,12 +1137,30 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
     <button type="button" class="brk-back" id="brkBack">再開 ▶</button>
   </div>
 </div>
+<div id="serialModal" hidden style="position:fixed; inset:0; z-index:9999; background:#fff; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:16px; box-sizing:border-box; overflow:auto">
+  <p style="margin:0; font-size:clamp(18px,5vw,30px); font-weight:800">ノートに書こう！</p>
+  <p style="margin:6px 0 0; font-size:clamp(16px,4vw,24px); font-weight:700">番号</p>
+  <p id="snNo" class="num" style="margin:0; font-size:min(32vw,28vh); line-height:1.05; font-weight:900; letter-spacing:.04em"></p>
+  <p style="margin:6px 0 0; font-size:clamp(16px,4vw,24px); font-weight:700">開始時刻</p>
+  <p id="snTime" class="num" style="margin:0 0 12px; font-size:min(20vw,17vh); line-height:1.05; font-weight:900"></p>
+  <p style="margin:0 0 14px; font-size:clamp(14px,3.6vw,20px); line-height:1.6; font-weight:700; color:#b00020">この番号は、あとで自分では調べられないよ。<br>ちゃんとノートに書いてから始めよう！</p>
+  <button type="button" id="snGo" class="btn primary" style="font-size:clamp(18px,5vw,28px); padding:16px 22px">ノートに書いたからスタート！</button>
+</div>
 <div class="modal" id="endModal" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="endTitle" style="max-width:380px; text-align:center">
     <p id="endTitle" style="margin:0 0 6px; font-size:18px; font-weight:800">ほんとうに終わった？</p>
-    <p style="margin:0 0 6px; font-size:14px; line-height:1.7">完了時刻を、ノートに書こう！</p>
-    <p id="endTime" style="margin:0 0 10px; font-size:26px; font-weight:800; letter-spacing:.02em"></p>
+    <div id="endNoBox" hidden>
+      <p style="margin:0 0 6px; font-size:15px; line-height:1.7; font-weight:700">ノートに書いた番号を、入力してね</p>
+      <input id="endNoIn" type="text" inputmode="numeric" autocomplete="off" maxlength="6" style="font-size:32px; width:5.5em; text-align:center; margin:0 0 6px; padding:4px; border:2px solid var(--line,#999); border-radius:10px">
+      <p id="endNoMsg" style="margin:0 0 6px; min-height:1.4em; font-size:14px; font-weight:700; color:#b00020"></p>
+      <p style="margin:0 0 12px; font-size:12.5px; line-height:1.6; color:#555">番号を書き忘れたときは、おうちの人を呼んで、番号を調べてもらおう！（それまで「できた」にはならないよ）</p>
+    </div>
+    <div id="endOkBox">
+    <p style="margin:0 0 6px; font-size:14px; line-height:1.7">完了時刻と、かかった時間を、ノートに書こう！</p>
+    <p id="endTime" style="margin:0 0 4px; font-size:26px; font-weight:800; letter-spacing:.02em"></p>
+    <p id="endMin" style="margin:0 0 10px; font-size:20px; font-weight:800"></p>
     <label style="display:flex; align-items:center; justify-content:center; gap:8px; font-size:15px; font-weight:700; margin:0 0 14px"><input type="checkbox" id="endChk" style="width:22px; height:22px"> ノートに書いたよ</label>
+    </div>
     <div class="row" style="justify-content:center; gap:10px">
       <button class="btn sm" id="endNo" type="button">まだ やる</button>
       <button class="btn primary sm" id="endYes" type="button" disabled>できた！</button></div>
@@ -1322,6 +1351,19 @@ const isRedo = k => taskState(k)?.judge === "お直し";
 const isPass = k => taskState(k)?.judge === "合格";
 const unitKeyOf = k => String(k).split("-")[0];
 
+/* ---------- 宿題の連番（ノートに書く宿題だけ。始めるときに1回だけ見せて、ノートに書かせる） ---------- */
+const needsNo = t => !!t && t.mat !== "教科書・授業ノート" && !(t.s === "理科" && t.part === "要点");   // 覚えるだけの宿題は、番号なし
+const fmtNo = n => String(n).padStart(4, "0");
+let SER_LOCAL = 0;
+function issueSerial(){
+  let m = SER_LOCAL;
+  Object.values(PROG).forEach(p => (p && p.nos || []).forEach(x => { if (x.n > m) m = x.n; }));
+  SER_LOCAL = m + 1; return SER_LOCAL;
+}
+const lastNo = k => { const a = PROG[k]?.nos; return a && a.length ? a[a.length - 1].n : null; };
+const noChip = t => { const n = lastNo(t.k); return n ? `<span class="chip">番号 ${fmtNo(n)}</span>` : ""; };
+const normNo = v => parseInt(String(v).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/\D/g, ""), 10);
+
 /* ---------- 週末の復習（土日の「2単元」）：振返りテストで悪かった単元を、アプリが割りふる ---------- */
 const RV_MIN = {理科:60, 社会:30, 国語:60, 算数:60};
 const RV_NOTE = {理科:"レベル1〜3", 社会:"基本問題", 国語:"みち 標準問題・長文問題", 算数:"練習問題"};
@@ -1403,7 +1445,7 @@ async function saveTask(k, patch){
   const ms = GROUPS[k];
   if (ms && !patch.clear){
     const own = {}, rest = {};
-    Object.keys(patch).forEach(x => ((x === "run" || x === "setMin" || x === "setFor" || x === "aud") ? own : rest)[x] = patch[x]);
+    Object.keys(patch).forEach(x => ((x === "run" || x === "setMin" || x === "setFor" || x === "aud" || x === "nos") ? own : rest)[x] = patch[x]);
     if (Object.keys(own).length) PROG[k] = {...(PROG[k] || {}), ...own};
     if (Object.keys(rest).length){
       const notDone = ms.filter(m => !(PROG[m.k]?.done));
@@ -1513,16 +1555,31 @@ function ask(msg, yes = "はい"){
 }
 
 /* 「終わり！」のあとの確認：完了時刻をノートに書いて、チェックを入れて初めて「できた」になる */
-function askEnd(at){
+function askEnd(at, no, sec){
   return new Promise(res => {
     const d = new Date(at), p = n => String(n).padStart(2, "0");
     const m = document.getElementById("endModal"), y = document.getElementById("endYes"), n = document.getElementById("endNo"), c = document.getElementById("endChk");
+    const nb = document.getElementById("endNoBox"), ob = document.getElementById("endOkBox"), inp = document.getElementById("endNoIn"), msg = document.getElementById("endNoMsg");
     document.getElementById("endTime").textContent = `【${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}】`;
+    document.getElementById("endMin").textContent = no ? `かかった時間：${fmtSec(sec || 0)}` : "";
     c.checked = false; y.disabled = true;
-    c.onchange = () => { y.disabled = !c.checked; };
-    const done = v => { m.hidden = true; y.onclick = n.onclick = c.onchange = null; res(v); };
-    y.onclick = () => { if (c.checked) done(true); }; n.onclick = () => done(false);
+    let matched = !no;
+    nb.hidden = !no; ob.hidden = !!no; msg.textContent = ""; inp.value = "";
+    y.textContent = no ? "書いたから完了！" : "できた！";
+    const upd = () => { y.disabled = !(matched && c.checked); };
+    c.onchange = upd;
+    inp.oninput = () => {
+      if (!no) return;
+      const v = normNo(inp.value);
+      if (v === no){ matched = true; nb.hidden = true; ob.hidden = false; msg.textContent = ""; }
+      else if (inp.value.length >= String(fmtNo(no)).length) msg.textContent = "番号がちがうよ。ノートをよく見てね";
+      else msg.textContent = "";
+      upd();
+    };
+    const done = v => { m.hidden = true; y.onclick = n.onclick = c.onchange = inp.oninput = null; res(v); };
+    y.onclick = () => { if (matched && c.checked) done(true); }; n.onclick = () => done(false);
     m.hidden = false;
+    if (no) setTimeout(() => { try { inp.focus(); } catch {} }, 50);
   });
 }
 
@@ -3001,8 +3058,53 @@ function updateBadge(){
   rb.setAttribute("aria-label", `点数・平均点の入力待ち ${p}件`);
 }
 setInterval(() => { try { updateBadge(); } catch {} }, 30000);
+/* 番号を調べる／お家の人が「できた」にする */
+function renderNoTools(plan){
+  const nl = document.getElementById("noList"), ml = document.getElementById("markList"), q = document.getElementById("noSearch");
+  if (!nl || !ml) return;
+  if (!q.dataset.b){ q.dataset.b = "1"; q.oninput = () => renderNoTools(CHECK_PLAN); }
+  CHECK_PLAN = plan;
+  const qs = q.value.trim(), qn = normNo(qs);
+  const ents = [];
+  Object.keys(PROG).forEach(k => (PROG[k]?.nos || []).forEach(x => ents.push({k, ...x})));
+  ents.sort((a, b) => b.t - a.t);
+  const cut = Date.now() - 14 * 86400000;
+  const hit = ents.filter(x => qs ? ((!isNaN(qn) && x.n === qn) || (TASKMAP[x.k] && taskTitle(TASKMAP[x.k]).includes(qs))) : x.t >= cut).slice(0, 40);
+  nl.innerHTML = "";
+  if (!hit.length) nl.appendChild(el("div","empty", qs ? "見つかりません。" : "最近14日に、番号をつけた宿題はありません。"));
+  hit.forEach(x => {
+    const t = TASKMAP[x.k]; if (!t) return;
+    const d = new Date(x.t), hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+    const st = taskState(x.k) || {};
+    const c = el("div", `card s-${t.s}`);
+    c.style.cssText = "padding:10px 14px; border-left:9px solid var(--s); display:flex; gap:12px; align-items:center";
+    c.innerHTML = `<b class="num" style="font-size:26px; min-width:3.2em">${fmtNo(x.n)}</b>
+      <div style="flex:1"><div class="task-title">${esc(t.s)} ${taskTitle(t)}${x.r ? `（${redoLabel(x.r)}）` : ""}</div>
+      <div class="note">${hm} 開始・${st.done && !isRedo(x.k) ? "できた" : isRedo(x.k) ? "お直し中" : "まだ"}</div></div>`;
+    nl.appendChild(c);
+  });
+  ml.innerHTML = "";
+  const pool = [...(plan.byDate[TODAY] || []).flatMap(g => g.tasks), ...plan.catchup];
+  const seen = new Set();
+  const undone = pool.filter(t => { if (seen.has(t.k)) return false; seen.add(t.k); return !isDone(t.k) && !isRedo(t.k) && !(taskState(t.k)?.skip?.ok); })
+    .filter(t => !qs || taskTitle(t).includes(qs) || String(t.s).includes(qs));
+  if (!undone.length) ml.appendChild(el("div","empty","今日と積み残しで、まだの宿題はありません。"));
+  undone.sort(sortTasks).forEach(t => {
+    const c = el("div", `card s-${t.s}`);
+    c.style.cssText = "padding:10px 14px; border-left:9px solid var(--s)";
+    c.innerHTML = `<div class="task-top"><span class="subj">${t.s}</span><span class="task-title">${taskTitle(t)}</span></div>
+      <div class="task-sub">${taskSub(t)}</div>`;
+    const mk = (label, ev) => { const b = el("button","btn sm",label); b.type = "button";
+      b.onclick = async () => { if (!await ask(`${taskTitle(t)}\n\n「${label}」で、できたにしますか？`, "できたにする")) return;
+        saveTask(t.k, {done: TODAY, doneAt: Date.now(), skip: null, judge: null, reason: null, run: null, aud: [...(PROG[t.k]?.aud || []), {t: Date.now(), e: ev, by: "親"}].slice(-30)}); };
+      return b; };
+    const row = el("div","judge-row"); row.append(mk("時間を計らずにできた", "notimer"), mk("塾でやってきた", "juku")); c.appendChild(row);
+    ml.appendChild(c);
+  });
+}
+let CHECK_PLAN = null;
 function renderCheck(plan){
-  renderSkips(); renderCatchupAdmin(plan);
+  renderSkips(); renderCatchupAdmin(plan); renderNoTools(plan);
   const waiting = TASKS.filter(t => { const s = taskState(t.k); return s && s.done && !s.judge; });
   const redos = TASKS.filter(t => isRedo(t.k));
   const passed = TASKS.filter(t => isPass(t.k));
@@ -3982,6 +4084,16 @@ function closeFocus(fromNav){
 }
 const pausedRun = r => ({...r, start: null, acc: elapsed(r), pa: Date.now(), np: (r.np || 0) + 1});
 const resumedRun = r => { const now = Date.now(); return {...r, start: now, pa: null, pz: (r.pz || 0) + (r.pa ? (now - r.pa) / 1000 : 0), pl: r.pa ? [...(r.pl || []), {a: r.pa, b: now}].slice(-20) : (r.pl || [])}; };
+function showSerial(no, at){
+  return new Promise(res => {
+    const d = new Date(at), p = n => String(n).padStart(2, "0");
+    document.getElementById("snNo").textContent = fmtNo(no);
+    document.getElementById("snTime").textContent = `${p(d.getHours())}:${p(d.getMinutes())}`;
+    const m = document.getElementById("serialModal"), b = document.getElementById("snGo");
+    b.onclick = () => { m.hidden = true; b.onclick = null; res(); };
+    m.hidden = false;
+  });
+}
 async function startTimer(k){
   unlockSound(); delete ANN[k];
   const other = runningKey();
@@ -3992,7 +4104,13 @@ async function startTimer(k){
   }
   sessPromote();   // 「状況を確認する」から入っていても、宿題を始めたら「勉強を始める」として扱う
   const now = Date.now();
-  const patch = {run: {start: now, acc: 0, day: TODAY, t0: now, pz: 0, np: 0, pa: null, pl: []}};
+  let no = null;
+  if (needsNo(TASKMAP[k])){   // 番号を発行して記録に残す（お家の人は調べられる）。子どもには、このポップアップでしか見せない
+    no = issueSerial();
+    await saveTask(k, {nos: [...(PROG[k]?.nos || []), {n: no, t: now, r: redoN(k) || 0}]});
+    await showSerial(no, now);
+  }
+  const patch = {run: {start: now, acc: 0, day: TODAY, t0: now, pz: 0, np: 0, pa: null, pl: [], ...(no ? {no} : {})}};
   patch.setMin = setMinOf(TASKMAP[k] || {k}); patch.setFor = redoN(k) || 0;   // 始めた時点の砂時計の分数を固定する（どの回のやり直しの分かも覚える）
   saveTask(k, patch); speak("スタート！ がんばろう！");
 }
@@ -4033,7 +4151,7 @@ const skipPool = () => { const m = new Map(); ALLTASKS.forEach(t => m.set(t.k, t
 function openSkip(k){
   const m = document.getElementById("skipModal"), box = document.getElementById("skipReasons");
   box.innerHTML = "";
-  ["時間が足りない", "体調がよくない", "もうできている・わかっている", "その他"].forEach(r => {
+  ["時間が足りない", "体調がよくない", "もうできている・わかっている", "週をまたいだ", "その他"].forEach(r => {
     const b = el("button", "reason", r); b.type = "button";
     b.onclick = () => {
       m.hidden = true;
@@ -4351,7 +4469,7 @@ function renderFocus(){
   } else if (!r){
     main = clockCard(false, "「始める」をおすと時間を計ります") + `
       <div class="fx-btns"><button class="fx-btn start" id="fxStart" type="button">始める ▶</button></div>
-      <button class="fx-link" id="fxNoTimer" type="button">時間を計らずに「できた」にする</button>
+      <div class="note" style="text-align:center">時間を計らずに「できた」にしたいときや、塾でやってきたときは、<br>やったページを開いて、おうちの人に持っていって「できた」にしてもらおう！</div>
       ${st.skip && !st.skip.ok ? `<div class="note" style="text-align:center">「やらない」を相談中です（お家の人の返事待ち）</div>`
         : `<button class="fx-link" id="fxSkip" type="button">この宿題は「やらない」と相談する</button>`}`;
   } else {
@@ -4372,13 +4490,11 @@ function renderFocus(){
   on("fxStart", () => startTimer(t.k));
   on("fxPause", () => pauseTimer(t.k));
   on("fxResume", () => resumeTimer(t.k));
-  on("fxEnd", async () => { const at = Date.now(); if (await askEnd(at)) endTimer(t.k, at); });   // 押した時刻を完了時刻にする
+  on("fxEnd", async () => { const at = Date.now(), rr = runOf(t.k); if (await askEnd(at, rr && rr.no || null, rr ? Math.round(elapsed(rr)) : 0)) endTimer(t.k, at); });   // 押した時刻を完了時刻にする
   on("fxSkip", () => openSkip(t.k));
   on("fxCancel", async () => { if (await ask("時間の記録を消して、やめますか？", "消してやめる")){
     const rr = runOf(t.k);
     saveTask(t.k, {run: null, aud: [...(PROG[t.k]?.aud || []), {t: Date.now(), e: "cancel", sec: Math.round(elapsed(rr)), t0: (rr && rr.t0) || null}].slice(-30)}); } });
-  on("fxNoTimer", async () => { if (await ask("時間を計らずに「できた」にしますか？", "できたにする")){
-    saveTask(t.k, {done: TODAY, doneAt: Date.now(), skip: null, judge: null, reason: null, run: null, aud: [...(PROG[t.k]?.aud || []), {t: Date.now(), e: "notimer"}].slice(-30)}); speak("できたー！ おつかれさま！"); closeFocus(); } });
 }
 /* ---- 時間を計っている間は、画面を消さない（充電中のとき。充電状態がわからない端末では、計っている間だけ） ---- */
 let WL = null, BAT = null;
