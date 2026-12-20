@@ -3874,7 +3874,7 @@ function renderWeekSummary(){
     (s.secLog || []).forEach(x => {
       if (!inW(x.d)) return;
       days[diffDays(mon, x.d)].sec += secOf(x); subj[t.s].sec += secOf(x);
-      const o = (week[catKey(t)] ||= {s: t.s, n: 0, sec: 0, t}); o.n++; o.sec += secOf(x);
+      const o = (week[catKey(t)] ||= {s: t.s, n: 0, sec: 0, nw: 0, secw: 0, t}); if (x.w){ o.nw++; o.secw += secOf(x); } else { o.n++; o.sec += secOf(x); }   // 差し戻し・お直しのやり直し(w)は別に数える
     });
   });
   const totSec = days.reduce((a, d) => a + d.sec, 0), maxSec = Math.max(1, ...days.map(d => d.sec));
@@ -3930,18 +3930,19 @@ function renderWeekSummary(){
   const mergedWk = {};
   Object.entries(week).forEach(([k, o]) => {
     const mk = k.replace("（解き直し）", "").replace(/\s*テスト対策$/, "");
-    const m = (mergedWk[mk] ||= {s: o.s, n: 0, sec: 0, t: o.t, keys: []});
-    m.n += o.n; m.sec += o.sec; m.keys.push(k); if (k === mk) m.t = o.t;
+    const m = (mergedWk[mk] ||= {s: o.s, n: 0, sec: 0, nw: 0, secw: 0, t: o.t, keys: []});
+    m.n += o.n; m.sec += o.sec; m.nw += o.nw; m.secw += o.secw; m.keys.push(k); if (k === mk) m.t = o.t;
   });
   const wk = Object.entries(mergedWk).sort((a, b) => SUBJ_ORDER[a[1].s] - SUBJ_ORDER[b[1].s] || a[0].localeCompare(b[0]));
   const allOf = o => { const a = o.keys.map(x => catAvg()[x]).filter(Boolean); return a.length ? {n: a.reduce((p, q) => p + q.n, 0), sec: a.reduce((p, q) => p + q.sec, 0)} : null; };
   const labT = o => ({...o.t, retry: false, part: o.t.part === "テスト対策" ? "" : o.t.part});
   const initOf = (k, all) => k.includes("｜計算テキスト") ? `${CALC_MIN}分` : (all && all.n >= AVG_MIN_N) ? `${Math.max(1, Math.round(all.sec / all.n / 60) - HG_OFFSET)}分` : `${HG_DEF}分`;
+  const thisWk = o => o.n ? `${(o.sec / o.n / 60).toFixed(1)}分（${o.n}回）` : "—";   // ふつうに解いた回だけの平均。お直し・やり直しは別に出す
   const catLabel = t => `<span class="s-${t.s}"><i class="subj">${t.s}</i></span> <span class="mt" style="--m:${(MAT_COL[t.mat]||MAT_COL["_"])[0]};--mi:${(MAT_COL[t.mat]||MAT_COL["_"])[1]}">${esc(t.mat)}</span>${t.part && t.part !== "（なし）" ? `<span class="pt">${esc(partLabel(t.part))}</span>` : ""}${t.retry ? `<span class="chip redo">解き直し</span>` : ""}`;
   if (wk.length) h += `<div class="wkh">教材ごとの平均時間</div>` + wk.map(([k, o]) => {
     const all = allOf(o), base = catAvg()[k];
     return `<div class="mrow"><div class="mname">${catLabel(labT(o))}</div><div class="mstats">
-      <div><small>この週</small><b>${(o.sec / o.n / 60).toFixed(1)}分（${o.n}回）</b></div>
+      <div><small>この週</small><b>${thisWk(o)}</b>${o.nw ? `<small>お直し・やり直し ${o.nw}回（合計${(o.secw / 60).toFixed(1)}分）</small>` : ""}</div>
       <div><small>全体の平均</small><b>${all ? (all.sec / all.n / 60).toFixed(1) + "分" : "—"}</b></div>
       <div><small>タイマーの初期値</small><b>${initOf(k, base)}${k.includes("｜計算テキスト") ? "（固定）" : (base && base.n >= AVG_MIN_N) ? "" : "（記録待ち）"}</b></div></div></div>`; }).join("")
     + `<div class="note">タイマーの初期値は「全体の平均 − ${HG_OFFSET}分」（計算テキストだけは ${CALC_MIN}分 固定）。中断が長かった記録や30分を超えた記録は平均に入れていません。</div>`;
@@ -3976,7 +3977,7 @@ function renderWeekSummary(){
     L.push(`・計らずに「できた」にした宿題：${nt}個 ／ 記録せずやめた：${cn}回`);
     L.push(`・気になる記録：${flagged}件`);
     if (wk.length){ L.push("", "■ 教材ごとの平均時間（今週 ／ 全体の平均 ／ タイマー初期値）");
-      wk.forEach(([k, o]) => { const all = allOf(o), base = catAvg()[k]; L.push(`・${k.replace("｜", " ")}：${(o.sec / o.n / 60).toFixed(1)}分（${o.n}回） ／ ${all ? (all.sec / all.n / 60).toFixed(1) + "分" : "—"} ／ ${initOf(k, base)}`); }); }
+      wk.forEach(([k, o]) => { const all = allOf(o), base = catAvg()[k]; L.push(`・${k.replace("｜", " ")}：${thisWk(o)}${o.nw ? `＋お直し・やり直し${o.nw}回（合計${(o.secw / 60).toFixed(1)}分）` : ""} ／ ${all ? (all.sec / all.n / 60).toFixed(1) + "分" : "—"} ／ ${initOf(k, base)}`); }); }
     if (top.length) L.push("", "■ 間違えた理由（多い順）", ...top.map(([r, n]) => `・${r}：${n}回`));
     if (cmts.length){ L.push("", "■ お家の人からのコメント"); cmts.slice(0, 8).forEach(({t, s}) => L.push(`・${fmtMD(s.judgeAt)} ${t.s} ${t.mat}：${s.comment}`)); }
     WK_TEXT = L.join("\n");
