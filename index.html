@@ -795,7 +795,7 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v124</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
+    <div class="brand"><b>中学受験の相棒</b><span><i class="bs" style="font-style:normal">小4 ／ 浜学園　</i><em style="font-style:normal;opacity:.75;font-weight:800">v125</em></span><button class="refresh" id="btnRefresh" type="button" aria-label="最新の状態に更新">↻ 更新</button><span class="sess-tag" id="sessTag" hidden></span><button class="sess-end" id="btnSessEnd" type="button" hidden>終わり</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-today" aria-selected="true">宿題<span class="badge" id="badgeToday" hidden></span></button>
       <button role="tab" id="tab-test" aria-selected="false">テスト範囲</button>
@@ -4948,7 +4948,7 @@ function sessAccrue(now){   // 前回からの経過を、宿題／休憩に振�
   LT = now;
   const k = runningKey(), r = k && runOf(k);
   WR = !!(r && r.start); WE = WR ? elapsed(r) * 1000 : 0; WB = !!BRK;
-  if (WR) LA = Math.max(LA, now);
+  if (WR && dt < 120000) LA = Math.max(LA, now);   // 長く止まっていた（端末スリープ・タブ凍結）あとは、タイマーが残っていても「操作中」とみなさない。dt が小さい通常時だけ延ばす
 }
 let VA = 0;   // 状況確認・丸つけ中の、最後の操作（メモリのみ）
 function sessTick(){
