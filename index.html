@@ -4961,7 +4961,7 @@ function sessAccrue(now){   // 前回からの経過を、宿題／休憩に振�
   LT = now;
   const k = runningKey(), r = k && runOf(k);
   WR = !!(r && r.start); WE = WR ? elapsed(r) * 1000 : 0; WB = !!BRK;
-  if (WR) LA = Math.max(LA, now);
+  if (WR && dt < 120000) LA = Math.max(LA, now);   // 長く止まっていた（端末スリープ・タブ凍結）あとは、タイマーが残っていても「操作中」とみなさない。dt が小さい通常時だけ延ばす
 }
 let VA = 0;   // 状況確認・丸つけ中の、最後の操作（メモリのみ）
 function sessTick(){
