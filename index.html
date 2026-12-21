@@ -780,6 +780,15 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
 .break-btn:active{transform:translateY(1px)}
 .brk-pick{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:6px 0 12px}
 .brk-pick button{border:0; border-radius:16px; padding:22px 6px; font-family:var(--font-round); font-weight:900; font-size:24px; background:var(--accent); color:var(--paper); cursor:pointer}
+.alm{position:fixed; inset:0; z-index:9500; background:rgba(20,22,31,.88); display:grid; place-items:center; padding:16px}
+.alm[hidden]{display:none}
+.alm-card{background:var(--card); border-radius:22px; width:min(440px,100%); padding:28px 20px 22px; text-align:center; box-shadow:var(--shadow-lift)}
+.alm-card h2{font-family:var(--font-round); font-weight:900; font-size:clamp(24px,7vw,34px); margin:0 0 8px}
+.alm-card p{margin:0 0 16px; font-weight:700; line-height:1.6; font-size:clamp(16px,4.4vw,20px)}
+.alm-card.push{animation:brkpulse .8s ease-in-out infinite}
+.alm-card.push h2{color:var(--crit-ink,#c0392b)}
+.alm-card button{display:block; width:100%; border:0; border-radius:16px; padding:18px 6px; margin-top:10px; font-family:var(--font-round); font-weight:900; font-size:22px; cursor:pointer; background:var(--accent); color:var(--paper)}
+.alm-card button.sub{background:var(--card); color:var(--ink-3); border:2px solid var(--line-2); font-size:18px; padding:12px 6px}
 .brk-run{position:fixed; inset:0; z-index:90; background:rgba(20,22,31,.82); display:grid; place-items:center; padding:16px}
 .brk-run[hidden]{display:none}
 .brk-card{background:var(--card); border-radius:22px; width:min(420px,100%); padding:26px 20px 22px; text-align:center; box-shadow:var(--shadow-lift)}
@@ -1135,6 +1144,14 @@ ol.hv .hv-sub{font-size:12.5px; color:var(--redo-ink); margin-top:2px}
     <div class="brk-clock" id="brkClock">5:00</div>
     <div class="brk-note" id="brkNote">お疲れ様！ ゆっくり一休みしよう</div>
     <button type="button" class="brk-back" id="brkBack">再開 ▶</button>
+  </div>
+</div>
+<div class="alm" id="almPop" hidden role="alertdialog" aria-modal="true" aria-labelledby="almTitle">
+  <div class="alm-card" id="almCard">
+    <h2 id="almTitle"></h2>
+    <p id="almMsg"></p>
+    <button type="button" id="almGo">始める</button>
+    <button type="button" class="sub" id="almLater" hidden>あと5分だけ</button>
   </div>
 </div>
 <div id="serialModal" hidden style="position:fixed; inset:0; z-index:9999; background:#fff; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:16px; box-sizing:border-box; overflow:auto">
@@ -4428,6 +4445,69 @@ function endBreak(){
   pick.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { pick.hidden = true; startBreak(Number(b.dataset.m)); });
   document.getElementById("brkBack").onclick = endBreak;
   if (BRK) brkOpen();   // リロードしても、休憩のカウントダウンは続く
+})();
+
+/* ---- 開始時刻のアラーム：枠の開始時刻に、まだ宿題のタイマーが動いていなければ「始めないの？」。10分たっても動かなければ「時間が押している」を、始めるまで鳴らす。
+   アプリの画面を開いたままの端末だけで鳴る（閉じている・スリープ中は鳴らせない）。計画の枠(SLOTS)は変えず、金曜だけ15:00・16:00の枠の合図を1時間後ろにずらす。 */
+const ALM_KEY = "hh_alm", ALM_PUSH_MIN = 10, ALM_SNOOZE_MIN = 5, ALM_FRI_SHIFT = {"15:00": "16:00", "16:00": "17:00"};
+let ALM_RING = null, ALM_SHOWN = null;
+const almLoad = day => { try { const o = JSON.parse(localStorage.getItem(ALM_KEY) || "null"); if (o && o.day === day) return o; } catch {} return {day, f: {}}; };
+const almSave = o => { try { localStorage.setItem(ALM_KEY, JSON.stringify(o)); } catch {} };
+function almAt(day, s){
+  const st = (WD[parse(day).getDay()] === "金" && ALM_FRI_SHIFT[s.start]) || s.start;
+  const [h, m] = st.split(":").map(Number), [y, mo, d] = day.split("-").map(Number);
+  return new Date(y, mo - 1, d, h, m).getTime();
+}
+function almStop(){
+  clearInterval(ALM_RING); ALM_RING = null; ALM_SHOWN = null;
+  document.getElementById("almPop").hidden = true;
+  try { window.speechSynthesis && speechSynthesis.cancel(); } catch {}
+  try { navigator.vibrate && navigator.vibrate(0); } catch {}
+}
+function almShow(kind, s){
+  const hm = (d => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`)(new Date(almAt(todayStr(), s)));
+  const pop = document.getElementById("almPop"), card = document.getElementById("almCard"), push = kind === "push";
+  card.classList.toggle("push", push);
+  document.getElementById("almTitle").textContent = push ? "⏰ 時間が押しているよ" : "📚 勉強の時間だよ";
+  document.getElementById("almMsg").textContent = push ? `${hm}の「${s.name}」の時間が、もう始まっているよ。いますぐ「始める」をおそう！` : `${hm}になったよ。始めないの？ 始められるときに「始める」をおそう。`;
+  document.getElementById("almLater").hidden = push || !!ALM_STATE.f[s.id]?.sn;
+  pop.hidden = false; ALM_SHOWN = {kind, id: s.id};
+  clearInterval(ALM_RING);
+  if (push){ speak("時間が押しているよ！ 始めよう！"); setTimeout(alarmBeep, 2400); ALM_RING = setInterval(alarmBeep, 2400); }
+  else { whistle(1); speak("勉強の時間だよ。始めないの？"); }
+}
+let ALM_STATE = {day: "", f: {}};
+function almTick(){
+  try {
+    const day = todayStr();
+    if (ALM_STATE.day !== day) ALM_STATE = almLoad(day);
+    if (timerOn() || BRK || MODE === "check"){ if (ALM_SHOWN) almStop(); return; }
+    const now = Date.now();
+    for (const s of slotsFor(day)){
+      if (!s.start) continue;
+      const T = almAt(day, s), end = T + s.min * 60000;
+      if (now < T || now >= end) continue;
+      const f = ALM_STATE.f[s.id] || (ALM_STATE.f[s.id] = {}), late = (now - T) / 60000;
+      const kind = late >= ALM_PUSH_MIN ? (f.p ? null : "push") : !f.a ? "first" : (f.sn && !f.b && late >= ALM_SNOOZE_MIN) ? "first" : null;
+      if (!kind) return;
+      const g = (buildPlan().byDate[day] || []).find(x => x.slot.id === s.id);   // 鳴らすときだけ計画を見る
+      if (!g || !g.tasks.some(t => !isDone(t.k) && !isPass(t.k))) return;   // その枠でやることが残っていなければ鳴らさない
+      if (kind === "push") f.p = now; else if (!f.a) f.a = now; else f.b = now;
+      almSave(ALM_STATE); almShow(kind, s);
+      return;
+    }
+    if (ALM_SHOWN) almStop();   // 枠の時間が終わった
+  } catch {}
+}
+(function almInit(){
+  document.getElementById("almGo").onclick = () => { unlockSound(); almStop(); try { if (!MODE) enterApp("study"); } catch {} toast("宿題を選んで「始める」をおそう"); };
+  document.getElementById("almLater").onclick = () => {
+    const sh = ALM_SHOWN; almStop();
+    if (sh){ const f = ALM_STATE.f[sh.id] || (ALM_STATE.f[sh.id] = {}); f.sn = Date.now(); almSave(ALM_STATE); }
+  };
+  document.addEventListener("pointerdown", () => { audioCtx(); }, {once: true, capture: true});   // 最初のタップで音を鳴らせる状態にしておく（ブラウザの決まり）
+  setInterval(almTick, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) almTick(); });
 })();
 function paintClock(t, e, running){
   if (!document.getElementById("hg")) return;
